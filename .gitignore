@@ -23,3 +23,18 @@ keystore.properties
 /dist/
 *.aab
 __pycache__/
+
+# --- Secrets / Doppler ---
+.env
+.env.*
+!.env.example
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.pk8
+*.der
+local.properties
+.doppler.yaml.local

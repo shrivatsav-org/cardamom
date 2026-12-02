@@ -6,6 +6,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -105,7 +111,35 @@ fun AppRoot(vm: AppViewModel) {
         if (vm.locked) {
             UnlockScreen(vm)
         } else {
-            NavHost(nav, startDestination = start, modifier = Modifier.fillMaxSize()) {
+            NavHost(
+                navController = nav,
+                startDestination = start,
+                modifier = Modifier.fillMaxSize(),
+                enterTransition = {
+                    slideInHorizontally(
+                        initialOffsetX = { it / 12 },
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    ) + fadeIn(tween(180))
+                },
+                exitTransition = {
+                    slideOutHorizontally(
+                        targetOffsetX = { -it / 16 },
+                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    ) + fadeOut(tween(140))
+                },
+                popEnterTransition = {
+                    slideInHorizontally(
+                        initialOffsetX = { -it / 12 },
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    ) + fadeIn(tween(180))
+                },
+                popExitTransition = {
+                    slideOutHorizontally(
+                        targetOffsetX = { it / 16 },
+                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    ) + fadeOut(tween(140))
+                },
+            ) {
                 composable("w1") { WelcomeScreen(onNext = { nav.navigate("w2") }) }
                 composable("w2") { ScanIntroScreen(onBack = { nav.popBackStack() }, onNext = { nav.navigate("w3") }) }
                 composable("w3") {

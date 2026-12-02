@@ -6,13 +6,23 @@ import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.*
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,31 +58,77 @@ import androidx.compose.ui.graphics.drawscope.rotate as drawRotate
 
 // ---------- buttons & inputs ----------
 
+/** Applies Cardamom's surface background and a hairline outline in light mode for crisp elevation. */
+@Composable
+fun Modifier.surfaceCard(
+    shape: Shape = RoundedCornerShape(24.dp),
+    bg: Color = C.Surface,
+): Modifier = this
+    .clip(shape)
+    .background(bg)
+    .then(if (!LocalCardamomPalette.current.isDark) Modifier.border(1.dp, C.Outline, shape) else Modifier)
+
 @Composable
 fun AppButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     container: Color = if (LocalCardamomPalette.current.isDark) Color(0xFFFBF3E4) else Color(0xFF1A1917),
     content: Color = if (LocalCardamomPalette.current.isDark) Color(0xFF161616) else Color(0xFFFBF3E4),
     enabled: Boolean = true,
-) = Button(
-    onClick = onClick,
-    modifier = modifier.fillMaxWidth().height(56.dp),
-    enabled = enabled,
-    shape = RoundedCornerShape(28.dp),
-    contentPadding = PaddingValues(horizontal = 12.dp),
-    colors = ButtonDefaults.buttonColors(
-        containerColor = container, contentColor = content,
-        disabledContainerColor = C.Surface, disabledContentColor = C.Muted,
-    ),
-) { Text(text, color = if (enabled) content else C.Muted, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false) }
+    outlinedInLight: Boolean = false,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.98f else 1f,
+        animationSpec = tween(110, easing = FastOutSlowInEasing),
+        label = "btnScale",
+    )
+    val shape = RoundedCornerShape(28.dp)
+    Button(
+        onClick = onClick,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(
+                if (outlinedInLight && !LocalCardamomPalette.current.isDark) {
+                    Modifier.border(1.dp, C.Outline, shape)
+                } else Modifier
+            ),
+        enabled = enabled,
+        interactionSource = interactionSource,
+        shape = shape,
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = container, contentColor = content,
+            disabledContainerColor = C.Surface, disabledContentColor = C.Muted,
+        ),
+    ) {
+        Text(
+            text = text,
+            color = if (enabled) content else C.Muted,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
 @Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
-    AppButton(text, onClick, modifier, enabled = enabled)
+fun PrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    container: Color = if (LocalCardamomPalette.current.isDark) Color(0xFFFBF3E4) else Color(0xFF1A1917),
+    content: Color = if (LocalCardamomPalette.current.isDark) Color(0xFF161616) else Color(0xFFFBF3E4),
+) = AppButton(text, onClick, modifier, container = container, content = content, enabled = enabled)
 
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = C.Cream) =
-    AppButton(text, onClick, modifier, container = C.Surface, content = color)
+    AppButton(text, onClick, modifier, container = C.Surface, content = color, outlinedInLight = true)
 
 @Composable
 fun Choice(
@@ -157,14 +213,12 @@ fun ToggleRow(title: String, sub: String?, checked: Boolean, onChange: (Boolean)
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(C.Surface)
-            .then(if (!LocalCardamomPalette.current.isDark) Modifier.border(1.dp, C.Outline, RoundedCornerShape(20.dp)) else Modifier)
+            .surfaceCard(RoundedCornerShape(20.dp))
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp)
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             if (sub != null) Text(sub, fontSize = 13.sp, color = C.Muted)
         }
         AppSwitch(checked, onChange)
@@ -182,8 +236,7 @@ fun BlockField(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(C.Surface)
+            .surfaceCard(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -238,7 +291,13 @@ fun FieldEditModal(
 
 @Composable
 fun CircleIcon(icon: ImageVector, desc: String, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp).clip(CircleShape).background(C.Surface).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .surfaceCard(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
         Icon(icon, desc, tint = C.Cream)
     }
 }
@@ -275,9 +334,8 @@ fun StarIcon(pinned: Boolean, modifier: Modifier = Modifier, tint: Color = C.Yel
 fun StarButton(pinned: Boolean, desc: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(C.Surface)
+            .size(48.dp)
+            .surfaceCard(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -289,9 +347,9 @@ fun StarButton(pinned: Boolean, desc: String, onClick: () -> Unit) {
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)?, trailing: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) CircleIcon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", onBack) else Spacer(Modifier.size(44.dp))
-        Text(title, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { trailing() }
+        if (onBack != null) CircleIcon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", onBack) else Spacer(Modifier.size(48.dp))
+        Text(title, Modifier.weight(1f).padding(horizontal = 8.dp), textAlign = TextAlign.Center, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { trailing() }
     }
 }
 
@@ -299,9 +357,14 @@ fun TopBar(title: String, onBack: (() -> Unit)?, trailing: @Composable () -> Uni
 fun Dots(active: Int, total: Int = 3) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         repeat(total) { i ->
+            val width by animateDpAsState(
+                targetValue = if (i == active) 24.dp else 8.dp,
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                label = "dotWidth",
+            )
             Box(
-                Modifier.padding(horizontal = 3.dp).height(8.dp).width(if (i == active) 24.dp else 8.dp)
-                    .clip(RoundedCornerShape(4.dp)).background(if (i == active) C.Yellow else Color(0xFF4A4A4A))
+                Modifier.padding(horizontal = 3.dp).height(8.dp).width(width)
+                    .clip(RoundedCornerShape(4.dp)).background(if (i == active) C.Yellow else C.Outline)
             )
         }
     }
@@ -309,16 +372,14 @@ fun Dots(active: Int, total: Int = 3) {
 
 @Composable
 fun GroupTitle(t: String) =
-    Text(t, color = C.Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 8.dp))
+    Text(t, color = C.Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 8.dp))
 
 @Composable
 fun Group(content: @Composable ColumnScope.() -> Unit) =
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(C.Surface)
-            .then(if (!LocalCardamomPalette.current.isDark) Modifier.border(1.dp, C.Outline, RoundedCornerShape(24.dp)) else Modifier),
+            .surfaceCard(RoundedCornerShape(24.dp)),
         content = content,
     )
 
@@ -368,10 +429,10 @@ fun SettingLinkRow(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(C.Yellow.copy(alpha = 0.15f))
+                    .background(C.Yellow.copy(alpha = 0.16f))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                Text(badge, color = C.Yellow, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(badge, color = C.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         if (trailingIcon) {
@@ -446,7 +507,7 @@ fun BusyOverlay(text: String) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = C.Yellow)
             Spacer(Modifier.height(16.dp))
-            Text(text, fontSize = 16.sp)
+            Text(text, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -649,7 +710,7 @@ fun UserAvatar(
                 Icon(
                     Icons.Default.Edit,
                     contentDescription = "Change photo",
-                    tint = C.Yellow,
+                    tint = C.Accent,
                     modifier = Modifier.size((size.value * 0.20f).dp.coerceAtLeast(14.dp)),
                 )
             }
@@ -912,5 +973,84 @@ fun Corners(modifier: Modifier = Modifier, color: Color = C.Yellow) {
         }
         corner(l, t, 1f, 1f); corner(l + side, t, -1f, 1f)
         corner(l, t + side, 1f, -1f); corner(l + side, t + side, -1f, -1f)
+    }
+}
+
+/**
+ * Pinch-to-zoom and double-tap zoomable image container that preserves parent
+ * vertical scrolling at 1x magnification.
+ */
+@Composable
+fun ZoomableImage(
+    bitmap: ImageBitmap,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Fit,
+) {
+    var scale by remember(bitmap) { mutableFloatStateOf(1f) }
+    var offset by remember(bitmap) { mutableStateOf(Offset.Zero) }
+
+    Box(
+        modifier = modifier
+            .then(
+                if (contentScale == ContentScale.FillWidth && bitmap.height > 0) {
+                    Modifier.aspectRatio(bitmap.width.toFloat() / bitmap.height.toFloat())
+                } else Modifier
+            )
+            .clip(RectangleShape)
+            .pointerInput(bitmap) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        if (scale > 1.1f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2.2f
+                        }
+                    }
+                )
+            }
+            .pointerInput(bitmap) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val zoomChange = event.calculateZoom()
+                        val panChange = event.calculatePan()
+                        val pointerCount = event.changes.count { it.pressed }
+                        if (pointerCount > 1 || scale > 1.01f) {
+                            val newScale = (scale * zoomChange).coerceIn(1f, 4f)
+                            scale = newScale
+                            if (newScale > 1.01f) {
+                                val maxX = (size.width * (newScale - 1f)) / 2f
+                                val maxY = (size.height * (newScale - 1f)) / 2f
+                                offset = Offset(
+                                    (offset.x + panChange.x).coerceIn(-maxX, maxX),
+                                    (offset.y + panChange.y).coerceIn(-maxY, maxY),
+                                )
+                                event.changes.forEach { it.consume() }
+                            } else {
+                                offset = Offset.Zero
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = contentDescription,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                },
+            contentScale = contentScale,
+            filterQuality = FilterQuality.High,
+        )
     }
 }

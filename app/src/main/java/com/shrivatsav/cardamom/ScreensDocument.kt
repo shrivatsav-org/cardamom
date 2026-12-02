@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.*
@@ -277,11 +278,6 @@ fun DocumentScanScreen(
     onScanWithCamera: () -> Unit = {},
     onScanned: () -> Unit,
 ) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val act = ctx.findActivity()
-
-
     // Document and PDF file picker
     val docPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -457,11 +453,10 @@ fun DocumentUploadScreen(
     var docType by remember { mutableStateOf(draft.docType.ifBlank { "Document" }) }
     var issuer by remember { mutableStateOf(draft.issuer) }
     var typeModal by remember { mutableStateOf(false) }
-    var isDirectEdit by remember { mutableStateOf(false) }
-    var editModalField by remember { mutableStateOf<String?>(null) }
     var docFields by remember { mutableStateOf(draft.fields) }
-    var customLabelInput by remember { mutableStateOf("") }
-    var showCustomFieldDialog by remember { mutableStateOf(false) }
+    var newAttrDialog by remember { mutableStateOf(false) }
+    var newAttrLabel by remember { mutableStateOf("") }
+    var newAttrValue by remember { mutableStateOf("") }
     var selectedPageIndex by remember { mutableStateOf(0) }
 
     val addMorePhotos = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
@@ -491,11 +486,7 @@ fun DocumentUploadScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
-        TopBar("New document", onBack, trailing = {
-            CircleIcon(if (isDirectEdit) Icons.Default.Check else Icons.Default.Edit, "Toggle edit fields") {
-                isDirectEdit = !isDirectEdit
-            }
-        })
+        TopBar("New document", onBack)
         Spacer(Modifier.height(16.dp))
 
         val uploadPageCount = draft.pagePaths.size.coerceAtLeast(1)
@@ -508,13 +499,9 @@ fun DocumentUploadScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Match the preview box to the first page aspect ratio (bounds-only
-            // decode) so scanned pages fill the frame edge-to-edge instead of
-            // showing white letterbox borders. Falls back to 290dp.
             val firstPageAspect = remember(draft.pagePaths.firstOrNull()) {
                 val path = draft.pagePaths.firstOrNull()
                 if (path != null && File(path).exists()) {
-                    // Bounds decode must run on decrypted bytes (vault files are encrypted)
                     val bytes = try { VaultCrypto.readDecryptedBytes(File(path)) } catch (_: Exception) { null }
                     if (bytes != null) {
                         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -532,9 +519,7 @@ fun DocumentUploadScreen(
                         if (firstPageAspect != null) Modifier.aspectRatio(firstPageAspect)
                         else Modifier.height(290.dp)
                     )
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFF141414))
-                    .border(1.dp, C.Outline.copy(alpha = 0.5f), RoundedCornerShape(20.dp)),
+                    .surfaceCard(RoundedCornerShape(20.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 HorizontalPager(
@@ -594,7 +579,7 @@ fun DocumentUploadScreen(
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
@@ -602,8 +587,7 @@ fun DocumentUploadScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(C.Surface)
+                        .surfaceCard(RoundedCornerShape(16.dp))
                         .clickable {
                             vm.external()
                             addMorePhotos.launch("image/*")
@@ -612,17 +596,16 @@ fun DocumentUploadScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Add, contentDescription = null, tint = C.Yellow, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Add, contentDescription = null, tint = C.Accent, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Add more pages", color = C.Yellow, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Add more pages", color = C.Accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
                 }
                 if (draft.pagePaths.size > 1) {
                     Spacer(Modifier.width(12.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(C.Surface)
+                            .surfaceCard(RoundedCornerShape(16.dp))
                             .clickable {
                                 vm.removePageFromDraftDoc(safePageIndex)
                                 if (selectedPageIndex >= draft.pagePaths.size - 1) {
@@ -653,7 +636,7 @@ fun DocumentUploadScreen(
                     .padding(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("ℹ️", fontSize = 16.sp)
+                    Icon(Icons.Outlined.Info, contentDescription = null, tint = C.Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "Manual entry: On-device AI model not downloaded. Type document fields manually.",
@@ -665,31 +648,17 @@ fun DocumentUploadScreen(
         }
         Spacer(Modifier.height(20.dp))
 
-        if (!isDirectEdit) {
-            BlockField("Document title *", title, "Tap to enter title * (Required)") { isDirectEdit = true }
-            Spacer(Modifier.height(12.dp))
-            BlockField(
-                label = "Document type",
-                value = docType,
-                placeholder = "Tap to select document type",
-                trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = C.Muted) },
-                onClick = { typeModal = true },
-            )
-            Spacer(Modifier.height(12.dp))
-            BlockField("Issuing authority", issuer, "Tap to enter issuing authority") { isDirectEdit = true }
-        } else {
-            CField("Document title *", title, { title = it }, singleLine = false, maxLines = 4)
-            Spacer(Modifier.height(12.dp))
-            BlockField(
-                label = "Document type",
-                value = docType,
-                placeholder = "Tap to select document type",
-                trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = C.Muted) },
-                onClick = { typeModal = true },
-            )
-            Spacer(Modifier.height(12.dp))
-            CField("Issuing authority", issuer, { issuer = it }, singleLine = false, maxLines = 4)
-        }
+        CField("Document title *", title, { title = it }, singleLine = false, maxLines = 4)
+        Spacer(Modifier.height(12.dp))
+        BlockField(
+            label = "Document type",
+            value = docType,
+            placeholder = "Tap to select document type",
+            trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = C.Muted) },
+            onClick = { typeModal = true },
+        )
+        Spacer(Modifier.height(12.dp))
+        CField("Issuing authority", issuer, { issuer = it }, singleLine = false, maxLines = 4)
 
         // Suggested Attributes section
         val suggestedAttrs = listOf("Document No", "Date of Issue", "Expiry Date", "Holder Name", "Account No", "Reference No")
@@ -708,16 +677,14 @@ fun DocumentUploadScreen(
                 availableSuggestions.forEach { label ->
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(C.Surface)
-                            .border(1.dp, C.Outline.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            .surfaceCard(RoundedCornerShape(12.dp))
                             .clickable {
-                                docFields = (docFields + CardField(label, "")).toMutableList()
+                                docFields = docFields + CardField(label, "")
                             }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = C.Yellow, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.Add, contentDescription = null, tint = C.Accent, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(label, color = C.Cream, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
@@ -748,22 +715,25 @@ fun DocumentUploadScreen(
                         },
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(
-                        onClick = {
-                            val updatedList = docFields.toMutableList()
-                            updatedList.removeAt(index)
-                            docFields = updatedList
-                        }
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = "Remove field", tint = C.Danger)
+                    CircleIcon(Icons.Default.Close, "Remove field") {
+                        val updatedList = docFields.toMutableList()
+                        updatedList.removeAt(index)
+                        docFields = updatedList
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(12.dp))
+        SecondaryButton("+ Add custom attribute", onClick = {
+            newAttrLabel = ""
+            newAttrValue = ""
+            newAttrDialog = true
+        })
 
-        PrimaryButton("Upload document", enabled = title.isNotBlank() && docType.isNotBlank(), onClick = {
+        Spacer(Modifier.height(24.dp))
+
+        PrimaryButton("Save document", enabled = title.isNotBlank() && docType.isNotBlank(), onClick = {
             val updated = draft.copy(
                 title = title.trim(),
                 docType = docType,
@@ -774,6 +744,27 @@ fun DocumentUploadScreen(
             onUploaded(updated.id)
         })
         Spacer(Modifier.height(16.dp))
+    }
+    if (newAttrDialog) {
+        CardamomModal(
+            onDismiss = { newAttrDialog = false },
+            title = "Add custom attribute",
+            subtitle = "Store details like Document No, Expiry Date, or Reference",
+        ) {
+            CField("Attribute name", newAttrLabel, { newAttrLabel = it })
+            Spacer(Modifier.height(12.dp))
+            CField("Value", newAttrValue, { newAttrValue = it }, singleLine = false, maxLines = 2)
+            Spacer(Modifier.height(20.dp))
+            PrimaryButton(
+                text = "Add attribute",
+                onClick = {
+                    docFields = docFields + CardField(newAttrLabel.trim(), newAttrValue.trim())
+                    newAttrDialog = false
+                },
+                enabled = newAttrLabel.isNotBlank() && newAttrValue.isNotBlank(),
+            )
+            Spacer(Modifier.height(8.dp))
+        }
     }
     if (typeModal) {
         CardamomSelectModal(
@@ -787,12 +778,6 @@ fun DocumentUploadScreen(
             },
             onDismiss = { typeModal = false },
         )
-    }
-    if (editModalField == "title") {
-        FieldEditModal("Document title", title, singleLine = false, maxLines = 4, onConfirm = { title = it }, onDismiss = { editModalField = null })
-    }
-    if (editModalField == "issuer") {
-        FieldEditModal("Issuing authority", issuer, singleLine = false, maxLines = 4, onConfirm = { issuer = it }, onDismiss = { editModalField = null })
     }
 }
 
@@ -847,8 +832,7 @@ fun DocumentDetailScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(C.Surface)
+                .surfaceCard(RoundedCornerShape(22.dp))
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             Row(
@@ -899,19 +883,17 @@ fun DocumentDetailScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        // Primary Document Container with true aspect ratio (16:9, 9:16, etc.)
-        var currentDetailPageIndex by remember { mutableStateOf(0) }
-        val safeDetailIndex = currentDetailPageIndex.coerceIn(0, (allPages.size - 1).coerceAtLeast(0))
-        val currentDetailBmp = allPages.getOrNull(safeDetailIndex)
-        val docAspect = if (currentDetailBmp != null && currentDetailBmp.height > 0) {
-            (currentDetailBmp.width.toFloat() / currentDetailBmp.height.toFloat()).coerceIn(0.5f, 2.0f)
+        // Primary Document Container with true aspect ratio and swipeable pager
+        val detailPagerState = rememberPagerState { allPages.size.coerceAtLeast(1) }
+        val firstBmp = allPages.firstOrNull()
+        val docAspect = if (firstBmp != null && firstBmp.height > 0) {
+            (firstBmp.width.toFloat() / firstBmp.height.toFloat()).coerceIn(0.5f, 2.0f)
         } else (3f / 4f)
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xFF141414))
+                .surfaceCard(RoundedCornerShape(26.dp))
                 .clickable { showFullViewer = true }
                 .padding(14.dp),
             contentAlignment = Alignment.Center,
@@ -924,17 +906,23 @@ fun DocumentDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(docAspect)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(Color.White),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (currentDetailBmp != null) {
-                        Image(
-                            bitmap = currentDetailBmp.asImageBitmap(),
-                            contentDescription = "Page ${safeDetailIndex + 1}",
+                    if (allPages.isNotEmpty()) {
+                        HorizontalPager(
+                            state = detailPagerState,
                             modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit,
-                        )
+                        ) { page ->
+                            Image(
+                                bitmap = allPages[page].asImageBitmap(),
+                                contentDescription = "Page ${page + 1}",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit,
+                                filterQuality = FilterQuality.High,
+                            )
+                        }
                     } else {
                         Column(
                             modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -952,76 +940,25 @@ fun DocumentDetailScreen(
                         }
                     }
                 }
-                if (allPages.size > 1) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(
-                            onClick = { if (safeDetailIndex > 0) currentDetailPageIndex-- },
-                            enabled = safeDetailIndex > 0,
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = "Previous page",
-                                tint = if (safeDetailIndex > 0) C.Cream else C.Muted.copy(alpha = 0.3f),
-                            )
-                        }
-                        Text(
-                            text = "Page ${safeDetailIndex + 1} of ${allPages.size}",
-                            color = C.Cream,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        IconButton(
-                            onClick = { if (safeDetailIndex < allPages.size - 1) currentDetailPageIndex++ },
-                            enabled = safeDetailIndex < allPages.size - 1,
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "Next page",
-                                tint = if (safeDetailIndex < allPages.size - 1) C.Cream else C.Muted.copy(alpha = 0.3f),
-                            )
-                        }
-                    }
-                } else {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "1 page",
-                        color = C.Muted,
-                        fontSize = 13.sp,
-                    )
-                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = if (allPages.size > 1) {
+                        "Page ${detailPagerState.currentPage + 1} of ${allPages.size} · Swipe or tap to zoom"
+                    } else {
+                        "1 page · Tap to zoom"
+                    },
+                    color = C.Muted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
             }
         }
         if (displayDoc.fields.isNotEmpty()) {
-            Spacer(Modifier.height(18.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(C.Surface)
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-            ) {
-                Text(
-                    text = "ATTRIBUTES",
-                    color = C.Muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp,
-                )
-                Spacer(Modifier.height(10.dp))
+            GroupTitle("Attributes")
+            Group {
                 displayDoc.fields.forEachIndexed { idx, f ->
-                    if (idx > 0) Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(f.label, color = C.Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text(f.value, color = C.Cream, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                    if (idx > 0) Sep()
+                    CardAttributeRow(label = f.label, value = f.value)
                 }
             }
         }
@@ -1115,7 +1052,7 @@ fun DocumentFullViewerDialog(
                         modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
                         textAlign = TextAlign.Center,
                     )
-                    Spacer(Modifier.size(44.dp))
+                    Spacer(Modifier.size(48.dp))
                 }
 
                 Box(
@@ -1138,7 +1075,7 @@ fun DocumentFullViewerDialog(
                                             .clip(RoundedCornerShape(12.dp))
                                             .background(Color.White),
                                     ) {
-                                        Image(
+                                        ZoomableImage(
                                             bitmap = pages[i].asImageBitmap(),
                                             contentDescription = "Page ${i + 1}",
                                             modifier = Modifier.fillMaxWidth(),
@@ -1181,10 +1118,9 @@ fun DocumentEditScreen(
     val initial = remember { vm.doc(id) ?: WalletDocument() }
     var d by remember { mutableStateOf(initial) }
     var typeModal by remember { mutableStateOf(false) }
-    var isDirectEdit by remember { mutableStateOf(false) }
-    var editModalField by remember { mutableStateOf<String?>(null) }
-    var editAttrKey by remember { mutableStateOf<String?>(null) }
-    var editAttrVal by remember { mutableStateOf("") }
+    var newAttrDialog by remember { mutableStateOf(false) }
+    var newAttrLabel by remember { mutableStateOf("") }
+    var newAttrValue by remember { mutableStateOf("") }
 
     val docTypes = listOf(
         "National ID",
@@ -1204,77 +1140,86 @@ fun DocumentEditScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
-        TopBar("Edit document", onBack, trailing = {
-            CircleIcon(if (isDirectEdit) Icons.Default.Check else Icons.Default.Edit, "Toggle edit fields") {
-                isDirectEdit = !isDirectEdit
-            }
-        })
+        TopBar("Edit document", onBack)
         Spacer(Modifier.height(16.dp))
 
-        if (!isDirectEdit) {
-            BlockField("Document title", d.title, "Tap to enter title") { isDirectEdit = true }
-            Spacer(Modifier.height(12.dp))
-            BlockField(
-                label = "Document type",
-                value = d.docType,
-                placeholder = "Tap to select document type",
-                trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = C.Muted) },
-                onClick = { typeModal = true },
-            )
-            Spacer(Modifier.height(12.dp))
-            BlockField("Issuing authority", d.issuer, "Tap to enter issuing authority") { isDirectEdit = true }
-        } else {
-            CField("Document title", d.title, { d = d.copy(title = it) }, singleLine = false, maxLines = 4)
-            Spacer(Modifier.height(12.dp))
-            BlockField(
-                label = "Document type",
-                value = d.docType,
-                placeholder = "Tap to select document type",
-                trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = C.Muted) },
-                onClick = { typeModal = true },
-            )
-            Spacer(Modifier.height(12.dp))
-            CField("Issuing authority", d.issuer, { d = d.copy(issuer = it) }, singleLine = false, maxLines = 4)
-        }
-        Spacer(Modifier.height(20.dp))
+        CField("Document title", d.title, { d = d.copy(title = it) }, singleLine = false, maxLines = 4)
+        Spacer(Modifier.height(12.dp))
+        BlockField(
+            label = "Document type",
+            value = d.docType,
+            placeholder = "Tap to select document type",
+            trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = C.Muted) },
+            onClick = { typeModal = true },
+        )
+        Spacer(Modifier.height(12.dp))
+        CField("Issuing authority", d.issuer, { d = d.copy(issuer = it) }, singleLine = false, maxLines = 4)
 
-        Text("Attributes", color = C.Muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(10.dp))
-
-        val attr1 = d.fields.getOrNull(0) ?: CardField("Valid till", "2034")
-        val attr2 = d.fields.getOrNull(1) ?: CardField("Number", "N1234567")
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(C.Surface)
-                    .clickable { editAttrKey = attr1.label; editAttrVal = attr1.value }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+        val suggestedAttrs = listOf("Document No", "Date of Issue", "Expiry Date", "Holder Name", "Account No", "Reference No")
+        val availableSuggestions = suggestedAttrs.filter { sug -> d.fields.none { it.label.equals(sug, true) } }
+        if (availableSuggestions.isNotEmpty()) {
+            Spacer(Modifier.height(18.dp))
+            Text("Suggested attributes", color = C.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column {
-                    Text(attr1.label, color = C.Muted, fontSize = 12.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text(attr1.value, color = C.Cream, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(C.Surface)
-                    .clickable { editAttrKey = attr2.label; editAttrVal = attr2.value }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                Column {
-                    Text(attr2.label, color = C.Muted, fontSize = 12.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text(attr2.value, color = C.Cream, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                availableSuggestions.forEach { label ->
+                    Box(
+                        modifier = Modifier
+                            .surfaceCard(RoundedCornerShape(12.dp))
+                            .clickable { d = d.copy(fields = d.fields + CardField(label, "")) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = C.Accent, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(label, color = C.Cream, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
                 }
             }
         }
 
-        Spacer(Modifier.height(28.dp))
+        if (d.fields.isNotEmpty()) {
+            Spacer(Modifier.height(18.dp))
+            Text("Attributes", color = C.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            d.fields.forEachIndexed { index, field ->
+                if (index > 0) Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CField(
+                        label = field.label,
+                        value = field.value,
+                        onChange = { newVal ->
+                            val updated = d.fields.toMutableList()
+                            updated[index] = field.copy(value = newVal)
+                            d = d.copy(fields = updated)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CircleIcon(Icons.Default.Close, "Remove field") {
+                        val updated = d.fields.toMutableList()
+                        updated.removeAt(index)
+                        d = d.copy(fields = updated)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SecondaryButton("+ Add custom attribute", onClick = {
+            newAttrLabel = ""
+            newAttrValue = ""
+            newAttrDialog = true
+        })
+
+        Spacer(Modifier.height(24.dp))
 
         PrimaryButton("Save", enabled = d.title.isNotBlank() && d.docType.isNotBlank(), onClick = {
             vm.saveDoc(d)
@@ -1283,6 +1228,27 @@ fun DocumentEditScreen(
         Spacer(Modifier.height(16.dp))
     }
 
+    if (newAttrDialog) {
+        CardamomModal(
+            onDismiss = { newAttrDialog = false },
+            title = "Add custom attribute",
+            subtitle = "Store details like Document No, Expiry Date, or Reference",
+        ) {
+            CField("Attribute name", newAttrLabel, { newAttrLabel = it })
+            Spacer(Modifier.height(12.dp))
+            CField("Value", newAttrValue, { newAttrValue = it }, singleLine = false, maxLines = 2)
+            Spacer(Modifier.height(20.dp))
+            PrimaryButton(
+                text = "Add attribute",
+                onClick = {
+                    d = d.copy(fields = d.fields + CardField(newAttrLabel.trim(), newAttrValue.trim()))
+                    newAttrDialog = false
+                },
+                enabled = newAttrLabel.isNotBlank() && newAttrValue.isNotBlank(),
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+    }
     if (typeModal) {
         CardamomSelectModal(
             title = "Document type",
@@ -1295,21 +1261,5 @@ fun DocumentEditScreen(
             },
             onDismiss = { typeModal = false },
         )
-    }
-    if (editModalField == "title") {
-        FieldEditModal("Document title", d.title, singleLine = false, maxLines = 4, onConfirm = { d = d.copy(title = it) }, onDismiss = { editModalField = null })
-    }
-    if (editModalField == "issuer") {
-        FieldEditModal("Issuing authority", d.issuer, singleLine = false, maxLines = 4, onConfirm = { d = d.copy(issuer = it) }, onDismiss = { editModalField = null })
-    }
-    if (editAttrKey != null) {
-        FieldEditModal(editAttrKey!!, editAttrVal, onConfirm = { v ->
-            val list = d.fields.toMutableList()
-            val idx = list.indexOfFirst { it.label == editAttrKey }
-            if (idx >= 0) list[idx] = list[idx].copy(value = v)
-            else list.add(CardField(editAttrKey!!, v))
-            d = d.copy(fields = list)
-            editAttrKey = null
-        }, onDismiss = { editAttrKey = null })
     }
 }

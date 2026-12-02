@@ -67,144 +67,80 @@ fun EditScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onSaved: (Strin
     val initial = remember { if (id == "new") (vm.draft ?: WalletCard()) else (vm.card(id) ?: WalletCard()) }
     var c by remember { mutableStateOf(initial) }
     var keepOriginal by remember { mutableStateOf(true) }
-    var isDirectEdit by remember { mutableStateOf(false) }
-    var editModalField by remember { mutableStateOf<String?>(null) }
-    var editAttributeIndex by remember { mutableStateOf<Int?>(null) }
     var categoryModal by remember { mutableStateOf(false) }
     var newFieldDialog by remember { mutableStateOf(false) }
     var newFieldLabel by remember { mutableStateOf("") }
     var newFieldValue by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
         TopBar(
             title = if (id == "new") "New card" else "Edit card",
             onBack = onBack,
-            trailing = {
-                CircleIcon(if (isDirectEdit) Icons.Default.Check else Icons.Default.Edit, "Toggle edit fields") {
-                    isDirectEdit = !isDirectEdit
-                }
-            },
         )
         Spacer(Modifier.height(8.dp))
         CardTile(c, expanded = false, art = vm.illustrations)
         Spacer(Modifier.height(16.dp))
 
-        if (!isDirectEdit) {
-            BlockField("Card name", c.name, "Tap to enter card name") { isDirectEdit = true }
-            Spacer(Modifier.height(12.dp))
-            BlockField("Institution / Company", c.issuer, "Tap to enter institution or company") { isDirectEdit = true }
-            Spacer(Modifier.height(12.dp))
-            BlockField(
-                label = "Category",
-                value = c.category,
-                placeholder = "Tap to select category",
-                trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = C.Muted) },
-                onClick = { categoryModal = true },
-            )
-            Spacer(Modifier.height(16.dp))
-            // Read-only Code card
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(C.Surface)
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                    Text("Code (${c.format.label})", color = C.Muted, fontSize = 12.sp)
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = c.code.ifBlank { "No code scanned" },
-                        color = C.Cream,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        } else {
-            CField("Card name", c.name, { c = c.copy(name = it) }, singleLine = false, maxLines = 4)
-            Spacer(Modifier.height(12.dp))
-            CField("Institution / Company", c.issuer, { c = c.copy(issuer = it) }, singleLine = false, maxLines = 4)
-            Spacer(Modifier.height(12.dp))
-            BlockField(
-                label = "Category",
-                value = c.category,
-                placeholder = "Tap to select category",
-                trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = C.Muted) },
-                onClick = { categoryModal = true },
-            )
-            Spacer(Modifier.height(16.dp))
-            // Read-only Code card
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(C.Surface)
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                    Text("Code (${c.format.label})", color = C.Muted, fontSize = 12.sp)
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = c.code.ifBlank { "No code scanned" },
-                        color = C.Cream,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        CField("Card name", c.name, { c = c.copy(name = it) }, singleLine = false, maxLines = 4)
+        Spacer(Modifier.height(12.dp))
+        CField("Institution / Company", c.issuer, { c = c.copy(issuer = it) }, singleLine = false, maxLines = 4)
+        Spacer(Modifier.height(12.dp))
+        BlockField(
+            label = "Category",
+            value = c.category,
+            placeholder = "Tap to select category",
+            trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = C.Muted) },
+            onClick = { categoryModal = true },
+        )
+        Spacer(Modifier.height(12.dp))
+        // Read-only Code card
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .surfaceCard(RoundedCornerShape(18.dp))
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column {
+                Text("Code (${c.format.label})", color = C.Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = c.code.ifBlank { "No code scanned" },
+                    color = C.Cream,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         if (c.fields.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
-            Text("Dynamic attributes", color = C.Muted, fontSize = 13.sp)
+            Text("Dynamic attributes", color = C.Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
             c.fields.forEachIndexed { i, f ->
-                if (!isDirectEdit) {
-                    BlockField(
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CField(
                         label = f.label,
                         value = f.value,
-                        placeholder = "Tap to enter value",
-                        trailing = {
-                            CircleIcon(Icons.Default.Close, "Remove") {
-                                val list = c.fields.toMutableList()
-                                list.removeAt(i)
-                                c = c.copy(fields = list)
-                            }
-                        },
-                        onClick = { isDirectEdit = true },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CField(
-                            label = f.label,
-                            value = f.value,
-                            onChange = { v ->
-                                val list = c.fields.toMutableList()
-                                list[i] = f.copy(value = v)
-                                c = c.copy(fields = list)
-                            },
-                            singleLine = false,
-                            maxLines = 6,
-                            modifier = Modifier.weight(1f),
-                        )
-                        CircleIcon(Icons.Default.Close, "Remove") {
+                        onChange = { v ->
                             val list = c.fields.toMutableList()
-                            list.removeAt(i)
+                            list[i] = f.copy(value = v)
                             c = c.copy(fields = list)
-                        }
+                        },
+                        singleLine = false,
+                        maxLines = 6,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CircleIcon(Icons.Default.Close, "Remove") {
+                        val list = c.fields.toMutableList()
+                        list.removeAt(i)
+                        c = c.copy(fields = list)
                     }
                 }
             }
@@ -216,18 +152,29 @@ fun EditScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onSaved: (Strin
             newFieldDialog = true
         })
         Spacer(Modifier.height(18.dp))
-        Text("Card color", color = C.Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
+        Text("Card color", color = C.Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             C.CardColors.forEachIndexed { i, col ->
+                val selected = c.colorIndex == i
                 Box(
                     Modifier.size(42.dp).clip(CircleShape).background(col)
-                        .then(if (c.colorIndex == i) Modifier.border(3.dp, C.Cream, CircleShape) else Modifier)
-                        .clickable { c = c.copy(colorIndex = i) }
-                )
+                        .then(if (selected) Modifier.border(3.dp, C.Cream, CircleShape) else Modifier)
+                        .clickable { c = c.copy(colorIndex = i) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        Icon(
+                            Icons.Default.Check,
+                            contentDescription = "Selected",
+                            tint = Color(0xFF161616),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
         }
         if (c.originalPath != null) {
@@ -306,21 +253,6 @@ fun EditScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onSaved: (Strin
             onDismiss = { categoryModal = false },
         )
     }
-    if (editModalField == "name") {
-        FieldEditModal("Card name", c.name, singleLine = false, maxLines = 4, onConfirm = { c = c.copy(name = it) }, onDismiss = { editModalField = null })
-    }
-    if (editModalField == "issuer") {
-        FieldEditModal("Institution / Company", c.issuer, singleLine = false, maxLines = 4, onConfirm = { c = c.copy(issuer = it) }, onDismiss = { editModalField = null })
-    }
-    if (editAttributeIndex != null && editAttributeIndex!! in c.fields.indices) {
-        val f = c.fields[editAttributeIndex!!]
-        FieldEditModal(f.label, f.value, singleLine = false, maxLines = 6, onConfirm = { v ->
-            val list = c.fields.toMutableList()
-            list[editAttributeIndex!!] = f.copy(value = v)
-            c = c.copy(fields = list)
-            editAttributeIndex = null
-        }, onDismiss = { editAttributeIndex = null })
-    }
 }
 
 // ---------------- Card detail ----------------
@@ -384,7 +316,14 @@ fun DetailScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () ->
 
         // Exactly 2 tabs: Digital card & Photo / File
         if (hasPhotoOrFile) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+                    .surfaceCard(RoundedCornerShape(28.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Choice("Digital card", viewMode == 0, Modifier.weight(1f)) { viewMode = 0 }
                 Choice("Photo / File", viewMode == 1, Modifier.weight(1f)) { viewMode = 1 }
             }
@@ -574,8 +513,7 @@ fun DetailScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () ->
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 12.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(C.Surface)
+                            .surfaceCard(RoundedCornerShape(24.dp))
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -598,9 +536,7 @@ fun DetailScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () ->
                         Box(
                             modifier = (if (isPortrait) Modifier.fillMaxWidth(0.72f) else Modifier.fillMaxWidth())
                                 .aspectRatio(aspect)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color(0xFF141414))
-                                .border(1.dp, C.Outline.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                                .surfaceCard(RoundedCornerShape(20.dp))
                                 .clickable {
                                     currentPath?.let { path ->
                                         activeViewerPath = path
@@ -634,8 +570,7 @@ fun DetailScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () ->
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(C.Surface)
+                            .surfaceCard(RoundedCornerShape(20.dp))
                             .clickable {
                                 activeViewerPath = displayCard.originalPath
                                 activeViewerName = displayCard.originalName ?: "Original file"
@@ -644,13 +579,13 @@ fun DetailScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () ->
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Default.Visibility, contentDescription = null, tint = C.Yellow, modifier = Modifier.size(24.dp))
+                        Icon(Icons.Default.Visibility, contentDescription = null, tint = C.Accent, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Original file", fontSize = 16.sp, maxLines = 1)
-                            Text(displayCard.originalName ?: "View file in app", color = C.Muted, fontSize = 13.sp, maxLines = 1)
+                            Text("Original file", fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text(displayCard.originalName ?: "View file in app", color = C.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text("Open", color = C.Yellow, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("Open", color = C.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -666,22 +601,6 @@ fun DetailScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () ->
                     if (i > 0) Sep()
                     CardAttributeRow(label = f.label, value = f.value)
                 }
-            }
-        }
-        if (displayCard.originalPath != null) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(20.dp)).background(C.Surface)
-                    .clickable {
-                        activeViewerPath = displayCard.originalPath
-                        activeViewerName = displayCard.originalName ?: "Original file"
-                        activeViewerMime = displayCard.originalMime
-                    }.padding(horizontal = 18.dp, vertical = 12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Original file", fontSize = 16.sp, maxLines = 1)
-                    Text(displayCard.originalName ?: "", color = C.Muted, fontSize = 13.sp, maxLines = 1)
-                }
-                Text("View", color = C.Yellow, fontSize = 16.sp)
             }
         }
         Text("Screen brightness boosted for scanning", color = C.Muted, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp))
@@ -721,12 +640,13 @@ fun DetailScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () ->
 @Composable
 private fun ShareOption(title: String, sub: String, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(20.dp)).background(C.Surface)
+        Modifier.fillMaxWidth().padding(top = 10.dp)
+            .surfaceCard(RoundedCornerShape(20.dp))
             .then(if (selected) Modifier.border(2.dp, C.Yellow, RoundedCornerShape(20.dp)) else Modifier)
             .clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        Text(title, fontSize = 17.sp, maxLines = 1)
-        Text(sub, color = C.Muted, fontSize = 13.sp, maxLines = 1)
+        Text(title, fontSize = 17.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+        Text(sub, color = C.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -746,9 +666,9 @@ fun ShareScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val hasCode = card.code.isNotBlank()
     val hasPhotos = (card.frontImagePath?.let { File(it).exists() } == true) ||
             (card.backImagePath?.let { File(it).exists() } == true)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Share", fontSize = 42.sp, fontWeight = FontWeight.SemiBold)
+            Text("Share", fontSize = 36.sp, fontWeight = FontWeight.Bold)
             CircleIcon(Icons.Default.Close, "Close", onBack)
         }
         Text("Send ${card.name} as an image or a file. Nothing is uploaded.", color = C.Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp))
@@ -853,15 +773,14 @@ fun InAppFileViewerDialog(
                         modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
                         textAlign = TextAlign.Center,
                     )
-                    Spacer(Modifier.size(44.dp))
+                    Spacer(Modifier.size(48.dp))
                 }
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF0E0E0E)),
+                        .surfaceCard(RoundedCornerShape(20.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (pdfPages.isNotEmpty()) {
@@ -877,7 +796,7 @@ fun InAppFileViewerDialog(
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(Color.White),
                                 ) {
-                                    Image(
+                                    ZoomableImage(
                                         bitmap = pdfPages[i].asImageBitmap(),
                                         contentDescription = "Page ${i + 1}",
                                         modifier = Modifier.fillMaxWidth(),
@@ -887,7 +806,7 @@ fun InAppFileViewerDialog(
                             }
                         }
                     } else if (imageBmp != null) {
-                        Image(
+                        ZoomableImage(
                             bitmap = imageBmp.asImageBitmap(),
                             contentDescription = fileName,
                             modifier = Modifier.fillMaxSize().padding(12.dp),

@@ -38,6 +38,7 @@ data class CardamomPalette(
     val outline: Color,
     val ink: Color,
     val yellow: Color,
+    val accent: Color,
     val danger: Color,
     val isDark: Boolean,
 )
@@ -50,6 +51,7 @@ val DarkPalette = CardamomPalette(
     outline = Color(0xFF3A3A3A),
     ink = Color(0xFF161616),
     yellow = Color(0xFFF5C842),
+    accent = Color(0xFFF5C842),
     danger = Color(0xFFFF9C94),
     isDark = true,
 )
@@ -58,10 +60,11 @@ val LightPalette = CardamomPalette(
     bg = Color(0xFFF8F6F1),
     surface = Color(0xFFFFFFFF),
     text = Color(0xFF1A1917),
-    muted = Color(0xFF78746B),
+    muted = Color(0xFF6B675E),
     outline = Color(0xFFE4DFD5),
     ink = Color(0xFF1A1917),
     yellow = Color(0xFFE2B026),
+    accent = Color(0xFF9A6B00),
     danger = Color(0xFFDC362D),
     isDark = false,
 )
@@ -73,6 +76,7 @@ object C {
     val Surface: Color @Composable get() = LocalCardamomPalette.current.surface
     val Cream: Color @Composable get() = LocalCardamomPalette.current.text
     val Yellow: Color @Composable get() = LocalCardamomPalette.current.yellow
+    val Accent: Color @Composable get() = LocalCardamomPalette.current.accent
     val Muted: Color @Composable get() = LocalCardamomPalette.current.muted
     val Ink: Color @Composable get() = LocalCardamomPalette.current.ink
     val Outline: Color @Composable get() = LocalCardamomPalette.current.outline

@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -43,13 +44,20 @@ class CardWidgetConfigureActivity : ComponentActivity() {
             return
         }
 
+        val prefs = Prefs(this)
         val repo = CardRepository(this)
         val cards = repo.cards.value
+        val prefTheme = runCatching { AppTheme.valueOf(prefs.theme) }.getOrDefault(AppTheme.SYSTEM)
 
         enableEdgeToEdge()
 
         setContent {
-            CardamomTheme {
+            val isDark = when (prefTheme) {
+                AppTheme.SYSTEM -> isSystemInDarkTheme()
+                AppTheme.DARK -> true
+                AppTheme.LIGHT -> false
+            }
+            CardamomTheme(isDark = isDark) {
                 Surface(Modifier.fillMaxSize(), color = C.Bg, contentColor = C.Cream) {
                     Column(
                         Modifier
@@ -99,7 +107,7 @@ class CardWidgetConfigureActivity : ComponentActivity() {
                                             )
                                             .clickable { selectedId = c.id }
                                     ) {
-                                        CardTile(c, expanded = isSelected, art = true)
+                                        CardTile(c, expanded = isSelected, art = prefs.illustrations)
                                     }
                                 }
                             }

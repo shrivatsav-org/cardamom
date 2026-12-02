@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,9 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
     var donationModal by remember { mutableStateOf(false) }
     var wipeConfirm by remember { mutableStateOf(false) }
     val aiStatus by vm.aiModelStatus.collectAsState()
+    val appVersion = remember(ctx) {
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.0.5"
+    }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             val saved = Files.saveUserAvatar(ctx, uri)
@@ -45,10 +49,10 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
         TopBar("Settings", onBack)
         Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(24.dp)).background(C.Surface)
+            Modifier.fillMaxWidth().padding(top = 12.dp).surfaceCard(RoundedCornerShape(24.dp))
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -64,7 +68,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f).clickable { newName = vm.userName; renameDialog = true }) {
-                Text(vm.userName, fontSize = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(vm.userName, fontSize = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (vm.userAvatarPath != null) "Tap photo to change" else "Tap photo to add avatar",
                     color = C.Muted,
@@ -73,7 +77,8 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
             }
             Text(
                 "Edit",
-                color = C.Yellow,
+                color = C.Accent,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clickable { newName = vm.userName; renameDialog = true },
             )
         }
@@ -132,11 +137,12 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
             Row2("Engine Status") {
                 val statusText = when (vm.currentOcrEngine) {
                     AppOcrEngine.MLKIT -> "Ready (Default · On-device)"
-                    AppOcrEngine.PADDLE -> if (vm.isAiModelReady) "Ready (Local model)" else "Needs download (Tap to setup)"
+                    AppOcrEngine.PADDLE -> if (vm.isAiModelReady) "Ready (Local model)" else "Needs download"
                 }
+                val readyColor = if (LocalCardamomPalette.current.isDark) C.Mint else Color(0xFF1E7E45)
                 Text(
                     text = statusText,
-                    color = if (vm.currentOcrEngine == AppOcrEngine.MLKIT || vm.isAiModelReady) C.Mint else C.Yellow,
+                    color = if (vm.currentOcrEngine == AppOcrEngine.MLKIT || vm.isAiModelReady) readyColor else C.Accent,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable {
@@ -210,7 +216,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
             Sep()
             Row2("Terms of Service", onClick = { termsModal = true }) { MutedText("Read") }
             Sep()
-            Row2("Cardamom", onClick = {}) { MutedText("Version 1.0 · Offline First") }
+            Row2("Cardamom") { MutedText("Version $appVersion · Offline First") }
         }
         GroupTitle("Danger Zone")
         Group {
@@ -385,6 +391,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
                             Text(catalog.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             Text("v${catalog.version} • Open Source (${catalog.license})", color = C.Muted, fontSize = 12.sp)
                         }
+                        val readyColor = if (LocalCardamomPalette.current.isDark) C.Mint else Color(0xFF1E7E45)
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(12.dp))
@@ -393,22 +400,22 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
                                         isReady -> C.Mint.copy(alpha = 0.2f)
                                         isDownloading -> C.Yellow.copy(alpha = 0.2f)
                                         isError -> C.Danger.copy(alpha = 0.2f)
-                                        else -> Color(0xFF2C2C2C)
+                                        else -> C.Outline.copy(alpha = 0.4f)
                                     }
                                 )
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
                             Text(
                                 text = when {
-                                    isReady -> "✓ Active"
+                                    isReady -> "Active"
                                     aiStatus is AiModelStatus.Downloading -> "${((aiStatus as AiModelStatus.Downloading).progress * 100).toInt()}%"
                                     aiStatus is AiModelStatus.Verifying -> "Verifying"
                                     isError -> "Error"
                                     else -> "Not installed"
                                 },
                                 color = when {
-                                    isReady -> C.Mint
-                                    isDownloading -> C.Yellow
+                                    isReady -> readyColor
+                                    isDownloading -> C.Accent
                                     isError -> C.Danger
                                     else -> C.Muted
                                 },
@@ -426,7 +433,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
                                     progress = { s.progress },
                                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
                                     color = C.Yellow,
-                                    trackColor = Color(0xFF2C2C2C),
+                                    trackColor = C.Outline.copy(alpha = 0.45f),
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -434,7 +441,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
                                     val totalMb = s.totalBytes / (1024f * 1024f)
                                     val speedMb = s.speedBps / (1024f * 1024f)
                                     Text(String.format("%.1f MB / %.1f MB", downloadedMb, totalMb), color = C.Muted, fontSize = 12.sp)
-                                    Text(String.format("%.1f MB/s", speedMb), color = C.Yellow, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                    Text(String.format("%.1f MB/s", speedMb), color = C.Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
@@ -451,13 +458,13 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
                 Spacer(Modifier.height(20.dp))
 
                 if (isReady) {
-                    SecondaryButton("Remove AI model (Free up 15.8 MB)", onClick = {
+                    SecondaryButton("Remove AI model (Free up 16.8 MB)", onClick = {
                         confirmDeleteAiModel = true
                     })
                 } else if (isDownloading) {
                     SecondaryButton("Cancel download", onClick = { vm.cancelAiModelDownload() })
                 } else {
-                    PrimaryButton("Download AI model (15.8 MB)", onClick = { vm.downloadAiModel() })
+                    PrimaryButton("Download AI model (16.8 MB)", onClick = { vm.downloadAiModel() })
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -468,7 +475,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
         CardamomConfirmModal(
             onDismiss = { confirmDeleteAiModel = false },
             title = "Delete on-device AI model?",
-            message = "Removing the AI model will free 15.8 MB of storage, but automatic OCR and dynamic field filling will be disabled. You will have to pre-fill all fields manually.",
+            message = "Removing the AI model will free 16.8 MB of storage, but automatic OCR and dynamic field filling will be disabled. You will have to pre-fill all fields manually.",
             confirmText = "Delete model",
             confirmColor = C.Danger,
             onConfirm = {
@@ -627,14 +634,17 @@ fun BackupScreen(vm: AppViewModel, onBack: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
         TopBar("Backup", onBack)
-        Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(28.dp)).background(C.Surface).padding(24.dp)) {
-            Text("${cards.size} cards", fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
-            Text("Stored on this phone", color = C.Muted, fontSize = 16.sp)
+        Column(Modifier.fillMaxWidth().padding(top = 14.dp).surfaceCard(RoundedCornerShape(28.dp)).padding(24.dp)) {
+            val cardLabel = if (cards.size == 1) "card" else "cards"
+            val docLabel = if (documents.size == 1) "document" else "documents"
+            Text("${cards.size} $cardLabel · ${documents.size} $docLabel", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text("Stored on this phone", color = C.Muted, fontSize = 15.sp)
             Text(
                 "Last backup: " + if (vm.lastBackup == 0L) "never" else DateFormat.getDateInstance().format(Date(vm.lastBackup)),
-                color = C.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp),
+                color = C.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp),
             )
         }
         Spacer(Modifier.height(14.dp))

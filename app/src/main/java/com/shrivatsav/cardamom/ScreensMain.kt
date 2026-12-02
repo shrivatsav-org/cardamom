@@ -38,6 +38,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -46,14 +48,20 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.CropPortrait
 import androidx.compose.material.icons.filled.CropLandscape
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.material3.*
@@ -66,6 +74,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -89,6 +98,78 @@ import java.util.concurrent.atomic.AtomicBoolean
 // ---------------- Wallet ----------------
 
 @Composable
+private fun PinnedHeaderRow(onUnpin: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Default.PushPin,
+                contentDescription = "Pinned",
+                tint = C.Accent,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("Pinned", color = C.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Box(
+            modifier = Modifier
+                .surfaceCard(RoundedCornerShape(12.dp))
+                .clickable(onClick = onUnpin)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Unpin", color = C.Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun WalletEmptyState(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Column(
+        Modifier.fillMaxSize().padding(bottom = 120.dp, start = 24.dp, end = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier.size(56.dp).surfaceCard(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = C.Muted, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(title, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            subtitle,
+            color = C.Muted,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+            lineHeight = 20.sp,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(16.dp))
+            Box(
+                Modifier
+                    .surfaceCard(RoundedCornerShape(20.dp))
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            ) {
+                Text(actionLabel, color = C.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
 fun WalletScreen(
     vm: AppViewModel,
     onAddCard: () -> Unit,
@@ -102,12 +183,14 @@ fun WalletScreen(
 ) {
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
     val cards by vm.cards.collectAsState()
     val documents by vm.documents.collectAsState()
     val selectedTab = vm.homeTab
     var q by remember { mutableStateOf("") }
+    var searchFocused by remember { mutableStateOf(false) }
     var expandedCardId by remember { mutableStateOf<String?>(null) }
     var expandedDocId by remember { mutableStateOf<String?>(null) }
     var activeCardToolbar by remember { mutableStateOf<WalletCard?>(null) }
@@ -145,11 +228,11 @@ fun WalletScreen(
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Wallet", fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                Text("Wallet", fontSize = 36.sp, fontWeight = FontWeight.Bold)
                 UserAvatar(
                     name = vm.userName,
                     avatarPath = vm.userAvatarPath,
-                    size = 48.dp,
+                    size = 46.dp,
                     onClick = onSettings,
                 )
             }
@@ -159,8 +242,7 @@ fun WalletScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 14.dp, bottom = 4.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(C.Surface)
+                    .surfaceCard(RoundedCornerShape(28.dp))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -179,16 +261,28 @@ fun WalletScreen(
             }
 
             Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp).height(52.dp).clip(RoundedCornerShape(26.dp)).background(C.Surface).padding(horizontal = 18.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 14.dp)
+                    .height(50.dp)
+                    .surfaceCard(RoundedCornerShape(25.dp))
+                    .then(if (searchFocused) Modifier.border(1.5.dp, C.Yellow, RoundedCornerShape(25.dp)) else Modifier)
+                    .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Default.Search, "Search", tint = C.Muted)
+                Icon(Icons.Default.Search, "Search", tint = if (searchFocused) C.Accent else C.Muted)
                 Spacer(Modifier.width(10.dp))
                 BasicTextField(
-                    value = q, onValueChange = { q = it }, singleLine = true,
-                    textStyle = TextStyle(color = C.Cream, fontSize = 16.sp, fontFamily = GoogleSansFlexFamily), cursorBrush = SolidColor(C.Yellow),
+                    value = q,
+                    onValueChange = { q = it },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    textStyle = TextStyle(color = C.Cream, fontSize = 16.sp, fontFamily = GoogleSansFlexFamily),
+                    cursorBrush = SolidColor(C.Yellow),
                     modifier = Modifier
                         .weight(1f)
+                        .onFocusChanged { searchFocused = it.isFocused }
                         .semantics { contentDescription = if (selectedTab == 0) "Search cards" else "Search documents" },
                     decorationBox = { inner ->
                         if (q.isEmpty()) Text(if (selectedTab == 0) "Search cards" else "Search documents", color = C.Muted, fontSize = 16.sp)
@@ -198,12 +292,12 @@ fun WalletScreen(
                 if (q.isNotEmpty()) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .clickable { q = "" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Default.Close, "Clear search", tint = C.Muted, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Close, "Clear search", tint = C.Muted, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -216,63 +310,37 @@ fun WalletScreen(
                     val direction = if (targetState > initialState) 1 else -1
                     (slideInHorizontally(
                         initialOffsetX = { fullWidth -> fullWidth / 2 * direction },
-                        animationSpec = tween(320, easing = FastOutSlowInEasing),
-                    ) + fadeIn(tween(220))) togetherWith
+                        animationSpec = tween(280, easing = FastOutSlowInEasing),
+                    ) + fadeIn(tween(200))) togetherWith
                         (slideOutHorizontally(
                             targetOffsetX = { fullWidth -> -fullWidth / 2 * direction },
-                            animationSpec = tween(320, easing = FastOutSlowInEasing),
-                        ) + fadeOut(tween(160)))
+                            animationSpec = tween(280, easing = FastOutSlowInEasing),
+                        ) + fadeOut(tween(140)))
                 },
                 label = "walletTab",
             ) { tab ->
             if (tab == 0) {
                 val pinnedMatches = pinnedCard != null && (q.isBlank() || pinnedCard.name.contains(q, true) || pinnedCard.category.contains(q, true) || pinnedCard.issuer.contains(q, true))
                 if (cards.isEmpty()) {
-                    Column(Modifier.fillMaxSize().padding(bottom = 120.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text("No cards yet", fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                        Text("Tap Add card to scan your first one.", color = C.Muted, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp))
-                    }
+                    WalletEmptyState(
+                        icon = Icons.Default.CreditCard,
+                        title = "No cards yet",
+                        subtitle = "Tap + Add card below to scan or import your first one.",
+                    )
                 } else if (q.isNotBlank() && otherCards.isEmpty() && !pinnedMatches) {
-                    Column(Modifier.fillMaxSize().padding(bottom = 120.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text("No matches", fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                        Text("No cards match \"$q\". Try a different search.", color = C.Muted, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp))
-                    }
+                    WalletEmptyState(
+                        icon = Icons.Default.Search,
+                        title = "No matches",
+                        subtitle = "No cards match \"$q\".",
+                        actionLabel = "Clear search",
+                        onAction = { q = "" },
+                    )
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (pinnedCard != null && (q.isBlank() || pinnedCard.name.contains(q, true) || pinnedCard.category.contains(q, true) || pinnedCard.issuer.contains(q, true))) {
                             item(key = "pinned_${pinnedCard.id}") {
-                                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Default.PushPin,
-                                                contentDescription = "Pinned",
-                                                tint = C.Yellow,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("Pinned", color = C.Yellow, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(CircleShape)
-                                                .background(C.Surface)
-                                                .clickable { vm.togglePinCard(pinnedCard.id) },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Close,
-                                                contentDescription = "Unpin",
-                                                tint = C.Muted,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    }
+                                Column(modifier = Modifier.fillMaxWidth().animateItem().padding(bottom = 2.dp)) {
+                                    PinnedHeaderRow(onUnpin = { vm.togglePinCard(pinnedCard.id) })
                                     val pinnedCardExpanded = if (vm.keepPinnedExpanded) true else (expandedCardId == pinnedCard.id)
                                     CardTile(
                                         card = pinnedCard,
@@ -298,6 +366,7 @@ fun WalletScreen(
                                 card = c,
                                 expanded = open,
                                 art = vm.illustrations,
+                                modifier = Modifier.animateItem(),
                                 onClick = {
                                     if (open) onOpenCard(c.id) else expandedCardId = c.id
                                 },
@@ -312,51 +381,25 @@ fun WalletScreen(
             } else {
                 val pinnedDocMatches = pinnedDoc != null && (q.isBlank() || pinnedDoc.title.contains(q, true) || pinnedDoc.docType.contains(q, true) || pinnedDoc.issuer.contains(q, true))
                 if (documents.isEmpty()) {
-                    Column(Modifier.fillMaxSize().padding(bottom = 120.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text("No documents yet", fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                        Text("Tap Add document to scan or upload an ID, certificate, or receipt.", color = C.Muted, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp))
-                    }
+                    WalletEmptyState(
+                        icon = Icons.Default.Description,
+                        title = "No documents yet",
+                        subtitle = "Tap + Add document below to scan or import an ID, certificate, or receipt.",
+                    )
                 } else if (q.isNotBlank() && otherDocs.isEmpty() && !pinnedDocMatches) {
-                    Column(Modifier.fillMaxSize().padding(bottom = 120.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text("No matches", fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                        Text("No documents match \"$q\". Try a different search.", color = C.Muted, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp))
-                    }
+                    WalletEmptyState(
+                        icon = Icons.Default.Search,
+                        title = "No matches",
+                        subtitle = "No documents match \"$q\".",
+                        actionLabel = "Clear search",
+                        onAction = { q = "" },
+                    )
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (pinnedDoc != null && (q.isBlank() || pinnedDoc.title.contains(q, true) || pinnedDoc.docType.contains(q, true) || pinnedDoc.issuer.contains(q, true))) {
                             item(key = "pinned_doc_${pinnedDoc.id}") {
-                                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Default.PushPin,
-                                                contentDescription = "Pinned",
-                                                tint = C.Yellow,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("Pinned", color = C.Yellow, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(CircleShape)
-                                                .background(C.Surface)
-                                                .clickable { vm.togglePinDoc(pinnedDoc.id) },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Close,
-                                                contentDescription = "Unpin",
-                                                tint = C.Muted,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    }
+                                Column(modifier = Modifier.fillMaxWidth().animateItem().padding(bottom = 2.dp)) {
+                                    PinnedHeaderRow(onUnpin = { vm.togglePinDoc(pinnedDoc.id) })
                                     val pinnedDocExpanded = if (vm.keepPinnedExpanded) true else (expandedDocId == pinnedDoc.id)
                                     DocumentTile(
                                         doc = pinnedDoc,
@@ -379,6 +422,7 @@ fun WalletScreen(
                             DocumentTile(
                                 doc = d,
                                 expanded = open,
+                                modifier = Modifier.animateItem(),
                                 onToggleExpand = { expandedDocId = if (open) null else d.id },
                                 onViewDetails = { onOpenDoc(d.id) },
                                 onLongClick = {
@@ -393,11 +437,22 @@ fun WalletScreen(
             } // end AnimatedContent (wallet tab)
         }
 
-        PrimaryButton(
-            text = if (selectedTab == 0) "+ Add card" else "+ Add document",
-            onClick = if (selectedTab == 0) onAddCard else onAddDocument,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp),
-        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, C.Bg.copy(alpha = 0.92f), C.Bg)
+                    )
+                )
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+        ) {
+            PrimaryButton(
+                text = if (selectedTab == 0) "+ Add card" else "+ Add document",
+                onClick = if (selectedTab == 0) onAddCard else onAddDocument,
+            )
+        }
 
         if (activeCardToolbar != null) {
             val targetCard = activeCardToolbar!!
@@ -638,7 +693,9 @@ fun CardFrameOverlay(
                 } else {
                     "Align card inside frame"
                 },
+                color = Color.White,
                 fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
             )
         }
     }
@@ -654,6 +711,7 @@ fun ScanScreen(
 ) {
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val scanScope = rememberCoroutineScope()
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) perm.launch(Manifest.permission.CAMERA) }
@@ -919,7 +977,7 @@ fun ScanScreen(
                                 docPages.add(b)
                                 lastCapturedPage = docPages.size
                                 captureFlashAlpha = 0.85f
-                                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                                scanScope.launch {
                                     kotlinx.coroutines.delay(90)
                                     captureFlashAlpha = 0f
                                     kotlinx.coroutines.delay(1100)
@@ -1042,7 +1100,6 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    var idx by remember { mutableStateOf(0) }
     var showBackThumb by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
@@ -1055,8 +1112,7 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(C.Surface)
+                    .surfaceCard(RoundedCornerShape(24.dp))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -1081,9 +1137,7 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                 Box(
                     modifier = (if (isPortrait) Modifier.fillMaxWidth(0.68f) else Modifier.fillMaxWidth())
                         .aspectRatio(aspect)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Color(0xFF141414))
-                        .border(1.dp, C.Outline.copy(alpha = 0.5f), RoundedCornerShape(22.dp)),
+                        .surfaceCard(RoundedCornerShape(22.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
@@ -1139,7 +1193,7 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                     .padding(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("ℹ️", fontSize = 16.sp)
+                    Icon(Icons.Outlined.Info, contentDescription = null, tint = C.Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "Manual entry: PaddleOCR package not downloaded. Download in Settings to enable auto-fill.",
@@ -1150,9 +1204,10 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
             }
         }
 
+        val readyColor = if (LocalCardamomPalette.current.isDark) C.Mint else Color(0xFF1E7E45)
         Text(
             if (isEngineReady) "Auto-filled with on-device AI" else "Read on your phone (manual entry)",
-            color = if (isEngineReady) C.Mint else C.Muted,
+            color = if (isEngineReady) readyColor else C.Muted,
             fontSize = 14.sp,
             fontWeight = if (isEngineReady) FontWeight.Medium else FontWeight.Normal,
             modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
@@ -1162,20 +1217,12 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
             Row2("Category") { MutedText(draft.category) }
             if (draft.issuer.isNotBlank()) {
                 Sep()
-                Row2("Issuer") {
-                    Text(
-                        draft.issuer,
-                        color = C.Muted,
-                        fontSize = 15.sp,
-                        textAlign = TextAlign.End,
-                        lineHeight = 18.sp,
-                    )
-                }
+                CardAttributeRow(label = "Issuer", value = draft.issuer)
             }
             if (draft.fields.isNotEmpty()) {
                 draft.fields.forEach { f ->
                     Sep()
-                    Row2(f.label) { MutedText(f.value) }
+                    CardAttributeRow(label = f.label, value = f.value)
                 }
             }
             Sep()

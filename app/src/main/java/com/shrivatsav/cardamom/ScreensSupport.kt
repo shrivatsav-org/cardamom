@@ -236,8 +236,7 @@ fun DonationModal(
                         Spacer(Modifier.width(8.dp))
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(C.Surface)
+                                .surfaceCard(RoundedCornerShape(10.dp))
                                 .clickable {
                                     SupportLinks.copy(ctx, "UPI ID", SupportLinks.UPI_ID)
                                 }
@@ -247,11 +246,11 @@ fun DonationModal(
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
                                 contentDescription = "Copy",
-                                tint = C.Yellow,
+                                tint = C.Accent,
                                 modifier = Modifier.size(14.dp),
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Copy", color = C.Yellow, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text("Copy", color = C.Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
                     }
 
@@ -328,8 +327,7 @@ fun PeriodicSupportModal(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(C.Surface)
+                    .surfaceCard(RoundedCornerShape(18.dp))
                     .padding(16.dp),
             ) {
                 Column {
@@ -394,8 +392,6 @@ fun OnboardingDeveloperSupportScreen(
         Modifier
             .fillMaxSize()
             .background(C.Bg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
             .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -417,8 +413,7 @@ fun OnboardingDeveloperSupportScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp, bottom = 16.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(C.Surface)
+                    .surfaceCard(RoundedCornerShape(18.dp))
                     .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
                 Text(
@@ -483,10 +478,9 @@ fun OnboardingDeveloperSupportScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(C.Surface)
+                    .surfaceCard(RoundedCornerShape(14.dp))
                     .clickable { showQrModal = true }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -506,7 +500,7 @@ fun OnboardingDeveloperSupportScreen(
                 }
                 Text(
                     "Donate",
-                    color = C.Yellow,
+                    color = C.Accent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                 )

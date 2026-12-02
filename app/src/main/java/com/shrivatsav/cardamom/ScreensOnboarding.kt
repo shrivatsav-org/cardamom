@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -105,7 +106,7 @@ fun WelcomeScreen(onNext: () -> Unit) {
         )
         Text("Every store card and code in one place, private on your phone.", color = C.Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 14.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) { CardFan() }
-        Dots(0, total = 7)
+        Dots(0, total = 6)
         Spacer(Modifier.height(20.dp))
         PrimaryButton("Next", onNext)
     }
@@ -142,7 +143,7 @@ fun ScanIntroScreen(onBack: () -> Unit, onNext: () -> Unit) {
         Bullet("Or pick a photo, or type the number")
         Bullet("Cards stay only on your phone")
         Spacer(Modifier.weight(1f))
-        Dots(1, total = 7)
+        Dots(1, total = 6)
         Spacer(Modifier.height(20.dp))
         PrimaryButton("Next", onNext)
     }
@@ -209,9 +210,10 @@ fun UsernameScreen(vm: AppViewModel, onBack: () -> Unit, onDone: () -> Unit) {
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
+                            val dashColor = C.Outline
                             Canvas(Modifier.fillMaxSize()) {
                                 drawCircle(
-                                    color = Color(0xFF4A4A4A),
+                                    color = dashColor,
                                     style = Stroke(
                                         width = 1.5.dp.toPx(),
                                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 14f), 0f),
@@ -262,7 +264,7 @@ fun UsernameScreen(vm: AppViewModel, onBack: () -> Unit, onDone: () -> Unit) {
                     ToggleRow("Lock with fingerprint or PIN", "Recommended", lock) { lock = it }
                 }
                 Column(Modifier.padding(top = 28.dp)) {
-                    Dots(2, total = 7)
+                    Dots(2, total = 6)
                     Spacer(Modifier.height(20.dp))
                     PrimaryButton("Next", onClick = { submit() }, enabled = name.isNotBlank())
                 }
@@ -272,18 +274,6 @@ fun UsernameScreen(vm: AppViewModel, onBack: () -> Unit, onDone: () -> Unit) {
 }
 @Composable
 fun ModelDownloadScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
-    val ctx = LocalContext.current
-    val status by vm.aiModelStatus.collectAsState()
-    var showSkipModal by remember { mutableStateOf(false) }
-    var scriptModal by remember { mutableStateOf(false) }
-    val catalog = AiModelManager.catalog
-
-    val isReady = status is AiModelStatus.Ready || vm.isAiModelReady
-    val isDownloading = status is AiModelStatus.Downloading || status is AiModelStatus.Verifying
-    val isError = status is AiModelStatus.Error
-
-    var isInitiating by remember { mutableStateOf(false) }
-
     Column(
         Modifier
             .fillMaxSize()
@@ -299,38 +289,37 @@ fun ModelDownloadScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit
             modifier = Modifier.padding(top = 4.dp),
         )
         Text(
-            "Transcribe cards, IDs & documents in multiple scripts locally. Your documents never touch a cloud server.",
+            "Transcribe cards, IDs & documents locally. Nothing ever touches a cloud server.",
             color = C.Muted,
             fontSize = 14.sp,
             lineHeight = 19.sp,
-            modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
+            modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
         )
 
-        // Features using clean vector icons
         Group {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Yellow.copy(alpha = 0.15f)),
+                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Yellow.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Default.Lock, contentDescription = null, tint = C.Yellow, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Lock, contentDescription = null, tint = C.Accent, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("100% Offline & Private", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Runs on your phone. No external servers or tracking.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
+                    Text("Runs on your phone. Zero external servers or tracking.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
                 }
             }
             Sep()
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Orange.copy(alpha = 0.15f)),
+                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Orange.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Default.Language, contentDescription = null, tint = C.Orange, modifier = Modifier.size(18.dp))
@@ -338,19 +327,19 @@ fun ModelDownloadScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Multilingual & Multi-Script", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Recognizes Indian Devanagari, English, and international scripts.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
+                    Text("Supports Latin, Devanagari, and international scripts.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
                 }
             }
             Sep()
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Mint.copy(alpha = 0.15f)),
+                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Mint.copy(alpha = 0.20f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = C.Mint, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = if (LocalCardamomPalette.current.isDark) C.Mint else Color(0xFF1E7E45), modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -360,31 +349,30 @@ fun ModelDownloadScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit
             }
             Sep()
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Purple.copy(alpha = 0.15f)),
+                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Purple.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Default.Storage, contentDescription = null, tint = C.Purple, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Open Source & Compact", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Lightweight model (~16.8 MB) stored safely in app storage.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
+                    Text("Instant & Switchable", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text("Built-in ML Kit works immediately; optional PaddleOCR in Settings.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
                 }
             }
         }
 
         Spacer(Modifier.height(16.dp))
 
-        // Active Engine Presentation Card
         Group {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Text(
                     text = "OCR ENGINE",
-                    color = C.Yellow,
+                    color = C.Accent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.5.sp,
@@ -409,17 +397,21 @@ fun ModelDownloadScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit
                             fontSize = 13.sp,
                         )
                     }
-                    Box(
+                    val readyTint = if (LocalCardamomPalette.current.isDark) C.Mint else Color(0xFF1E7E45)
+                    Row(
                         Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(C.Mint.copy(alpha = 0.2f))
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .background(C.Mint.copy(alpha = 0.22f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Icon(Icons.Default.Check, contentDescription = null, tint = readyTint, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "✓ Ready",
-                            color = C.Mint,
+                            text = "Ready",
+                            color = readyTint,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
@@ -427,11 +419,11 @@ fun ModelDownloadScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit
         }
 
         Spacer(Modifier.height(24.dp))
-        Dots(3, total = 7)
+        Dots(3, total = 6)
         Spacer(Modifier.height(18.dp))
 
         PrimaryButton("Continue", onClick = onNext)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -445,8 +437,6 @@ fun SetupCompleteScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(C.Bg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
             .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -461,7 +451,12 @@ fun SetupCompleteScreen(
                     .background(C.Yellow),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("✓", color = C.Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Setup complete",
+                    tint = Color(0xFF161616),
+                    modifier = Modifier.size(28.dp),
+                )
             }
 
             Spacer(Modifier.height(18.dp))
@@ -500,8 +495,7 @@ fun SetupCompleteScreen(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(C.Surface)
+                    .surfaceCard(RoundedCornerShape(16.dp))
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text(

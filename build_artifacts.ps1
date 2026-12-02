@@ -13,11 +13,8 @@
     Release builds increment versionCode and require signing.
 
 .PARAMETER Variant
-    Target distribution variant: 'play', 'github', or 'all' (default).
-    Aliased as 'Platform'.
-    - play:   Google Play Store (signed AAB + release APK)
-    - github: Architecture split APKs for GitHub Releases (arm64-v8a, armeabi-v7a, x86_64)
-    - all:    Both variants in a single build cycle
+    Deprecated. Accepted for backwards compatibility but ignored: release builds
+    always produce ABI split APKs plus a signed Play Store AAB.
 
 .PARAMETER Bump
     Version component to increment: 'patch' (default for release), 'minor', 'major', or 'none'.
@@ -264,7 +261,6 @@ Write-Host "==========================================================" -Foregro
 Write-Host "           CARDAMOM BUILD & RELEASE PIPELINE             " -ForegroundColor Green
 Write-Host "==========================================================" -ForegroundColor Green
 Write-Host "Target Build Type: $BuildType"
-Write-Host "Target Variant:    $Variant"
 Write-Host "Version Bump:      $Bump"
 Write-Host ""
 
@@ -355,148 +351,107 @@ function Invoke-GradleStep([string[]]$tasks, [string[]]$extraArgs, [string]$step
     Write-Host ""
 }
 
-if ($Variant -eq "play" -or $Variant -eq "all") {
-    $playTasks = if ($BuildType -eq "release") { @("assemblePlayRelease", "bundlePlayRelease") } else { @("assemblePlayDebug") }
-    Invoke-GradleStep $playTasks @("-PsplitApks=false", "-x", "lintVitalAnalyzePlayRelease", "-x", "lintVitalReportPlayRelease", "-x", "lintVitalPlayRelease") "Play Store Variant"
-}
-
-if ($Variant -eq "github" -or $Variant -eq "all") {
-    $githubTasks = if ($BuildType -eq "release") { @("assembleGithubRelease") } else { @("assembleGithubDebug") }
-    Invoke-GradleStep $githubTasks @("-PsplitApks=true", "-x", "lintVitalAnalyzeGithubRelease", "-x", "lintVitalReportGithubRelease", "-x", "lintVitalGithubRelease") "GitHub Split APK Variant"
+if ($BuildType -eq "release") {
+    $lintExcludes = @("-x", "lintVitalAnalyzeRelease", "-x", "lintVitalReportRelease", "-x", "lintVitalRelease")
+    Invoke-GradleStep @("assembleRelease") (@("-PsplitApks=true") + $lintExcludes) "Release Split APKs"
+    Invoke-GradleStep @("bundleRelease") (@("-PsplitApks=false") + $lintExcludes) "Release App Bundle (AAB)"
+} else {
+    Invoke-GradleStep @("assembleDebug") @("-PsplitApks=true") "Debug Split APKs"
 }
 # --- Artifact Assembly & Staging ---------------------------------------------
 $OutRoot = Join-Path $RootDir "dist\$BuildCap\v$NextVersion"
-if (-not (Test-Path $OutRoot)) {
-    New-Item -ItemType Directory -Path $OutRoot -Force | Out-Null
+if (Test-Path $OutRoot) {
+    Remove-Item -Recurse -Force $OutRoot
 }
+New-Item -ItemType Directory -Path $OutRoot -Force | Out-Null
 
 $ArtifactRecords = [System.Collections.Generic.List[PSCustomObject]]::new()
+$abis = @("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal")
+$checksumLines = [System.Collections.Generic.List[string]]::new()
+$releaseArtifactsList = [System.Collections.Generic.List[hashtable]]::new()
 
-# Variant 1: Play Store Artifacts
-if ($Variant -eq "play" -or $Variant -eq "all") {
-    $PlayOutDir = Join-Path $OutRoot "play"
-    if (-not (Test-Path $PlayOutDir)) { New-Item -ItemType Directory -Path $PlayOutDir -Force | Out-Null }
+foreach ($abi in $abis) {
+    $srcApk = Join-Path $RootDir "app\build\outputs\apk\$BuildType\app-$abi-$BuildType.apk"
+    if (-not (Test-Path $srcApk)) { continue }
 
-    if ($BuildType -eq "release") {
-        $SrcPlayApk = Join-Path $RootDir "app\build\outputs\apk\play\release\app-play-release.apk"
-        $SrcPlayAab = Join-Path $RootDir "app\build\outputs\bundle\playRelease\app-play-release.aab"
+    $dstName = "Cardamom-v$NextVersion-$abi-$BuildType.apk"
+    $dstApk = Join-Path $OutRoot $dstName
+    Copy-Item -Path $srcApk -Destination $dstApk -Force
+    $sha = Get-Sha256Hex $dstApk
+    $checksumLines.Add("$sha  $dstName")
+    $releaseArtifactsList.Add(@{
+        abi = $abi
+        file = $dstName
+        sha256 = $sha
+        size = (Get-Item $dstApk).Length
+    })
 
-        $DstPlayApk = Join-Path $PlayOutDir "Cardamom-v$NextVersion-play.apk"
-        $DstPlayAab = Join-Path $PlayOutDir "Cardamom-v$NextVersion-play.aab"
+    $typeLabel = if ($abi -eq "universal") { "Universal APK" } else { "Split APK ($abi)" }
+    $ArtifactRecords.Add([PSCustomObject]@{ Variant = $BuildCap; Name = $dstName; Type = $typeLabel; SHA256 = $sha; SizeMB = [math]::Round((Get-Item $dstApk).Length / 1MB, 2) })
+}
 
-        Copy-Item -Path $SrcPlayApk -Destination $DstPlayApk -Force
-        Copy-Item -Path $SrcPlayAab -Destination $DstPlayAab -Force
-
-        $shaApk = Get-Sha256Hex $DstPlayApk
-        $shaAab = Get-Sha256Hex $DstPlayAab
-
-        [System.IO.File]::WriteAllText("$DstPlayApk.sha256", "$shaApk  Cardamom-v$NextVersion-play.apk`n", $Utf8NoBom)
-        [System.IO.File]::WriteAllText("$DstPlayAab.sha256", "$shaAab  Cardamom-v$NextVersion-play.aab`n", $Utf8NoBom)
-
-        Copy-Item -Path $NotesPath -Destination (Join-Path $PlayOutDir "playstore_release_notes.txt") -Force
-
-        $ArtifactRecords.Add([PSCustomObject]@{ Variant = "Play"; Name = "Cardamom-v$NextVersion-play.apk"; Type = "Release APK"; SHA256 = $shaApk; SizeMB = [math]::Round((Get-Item $DstPlayApk).Length / 1MB, 2) })
-        $ArtifactRecords.Add([PSCustomObject]@{ Variant = "Play"; Name = "Cardamom-v$NextVersion-play.aab"; Type = "Play Bundle (AAB)"; SHA256 = $shaAab; SizeMB = [math]::Round((Get-Item $DstPlayAab).Length / 1MB, 2) })
-    } else {
-        $SrcPlayApk = Join-Path $RootDir "app\build\outputs\apk\play\debug\app-play-debug.apk"
-        $DstPlayApk = Join-Path $PlayOutDir "Cardamom-v$NextVersion-debug-play.apk"
-        Copy-Item -Path $SrcPlayApk -Destination $DstPlayApk -Force
-        $shaApk = Get-Sha256Hex $DstPlayApk
-        $ArtifactRecords.Add([PSCustomObject]@{ Variant = "Play"; Name = "Cardamom-v$NextVersion-debug-play.apk"; Type = "Debug APK"; SHA256 = $shaApk; SizeMB = [math]::Round((Get-Item $DstPlayApk).Length / 1MB, 2) })
+if ($BuildType -eq "release") {
+    $srcAab = Join-Path $RootDir "app\build\outputs\bundle\release\app-release.aab"
+    if (Test-Path $srcAab) {
+        $dstAabName = "Cardamom-v$NextVersion-release.aab"
+        $dstAab = Join-Path $OutRoot $dstAabName
+        Copy-Item -Path $srcAab -Destination $dstAab -Force
+        $shaAab = Get-Sha256Hex $dstAab
+        $checksumLines.Add("$shaAab  $dstAabName")
+        $ArtifactRecords.Add([PSCustomObject]@{ Variant = $BuildCap; Name = $dstAabName; Type = "App Bundle (AAB)"; SHA256 = $shaAab; SizeMB = [math]::Round((Get-Item $dstAab).Length / 1MB, 2) })
     }
 }
 
-# Variant 2: GitHub Split APK Artifacts
-if ($Variant -eq "github" -or $Variant -eq "all") {
-    $GithubOutDir = Join-Path $OutRoot "github"
-    if (-not (Test-Path $GithubOutDir)) { New-Item -ItemType Directory -Path $GithubOutDir -Force | Out-Null }
+[System.IO.File]::WriteAllLines((Join-Path $OutRoot "SHA256SUMS.txt"), $checksumLines, $Utf8NoBom)
+Copy-Item -Path $NotesPath -Destination (Join-Path $OutRoot "playstore_release_notes.txt") -Force
 
-    if ($BuildType -eq "release") {
-        $abis = @("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal")
-        $checksumLines = [System.Collections.Generic.List[string]]::new()
-        $githubArtifactsList = [System.Collections.Generic.List[hashtable]]::new()
+if ($BuildType -eq "release") {
+    # Generate github_release_notes.md
+    $notesRaw = if (Test-Path $NotesPath) { [System.IO.File]::ReadAllText($NotesPath, $Utf8NoBom) } else { "" }
+    $bulletLines = @($notesRaw -split "`r?`n" | Where-Object { $_ -match '^\s*-\s+' })
+    $summaryLine = @($notesRaw -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 -and $_ -notmatch '^[-*#]' })[0]
 
-        foreach ($abi in $abis) {
-            $srcSplit = Join-Path $RootDir "app\build\outputs\apk\github\release\app-github-$abi-release.apk"
-            $dstSplitName = "Cardamom-v$NextVersion-$abi.apk"
-            $dstSplit = Join-Path $GithubOutDir $dstSplitName
-
-            if (Test-Path $srcSplit) {
-                Copy-Item -Path $srcSplit -Destination $dstSplit -Force
-                $sha = Get-Sha256Hex $dstSplit
-                [System.IO.File]::WriteAllText("$dstSplit.sha256", "$sha  $dstSplitName`n", $Utf8NoBom)
-                $checksumLines.Add("$sha  $dstSplitName")
-
-                $githubArtifactsList.Add(@{
-                    abi = $abi
-                    file = $dstSplitName
-                    sha256 = $sha
-                    size = (Get-Item $dstSplit).Length
-                })
-
-                $typeLabel = if ($abi -eq "universal") { "Universal APK" } else { "Split APK ($abi)" }
-                $ArtifactRecords.Add([PSCustomObject]@{ Variant = "GitHub"; Name = $dstSplitName; Type = $typeLabel; SHA256 = $sha; SizeMB = [math]::Round((Get-Item $dstSplit).Length / 1MB, 2) })
-            }
-        }
-
-        # SHA256SUMS.txt for GitHub
-        [System.IO.File]::WriteAllLines((Join-Path $GithubOutDir "SHA256SUMS.txt"), $checksumLines, $Utf8NoBom)
-
-        # Generate github_release_notes.md
-        $notesRaw = if (Test-Path $NotesPath) { [System.IO.File]::ReadAllText($NotesPath, $Utf8NoBom) } else { "" }
-        $bulletLines = @($notesRaw -split "`r?`n" | Where-Object { $_ -match '^\s*-\s+' })
-        $summaryLine = @($notesRaw -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 -and $_ -notmatch '^[-*#]' })[0]
-
-        $mdBuilder = [System.Text.StringBuilder]::new()
-        [void]$mdBuilder.AppendLine("## Cardamom v$NextVersion")
+    $mdBuilder = [System.Text.StringBuilder]::new()
+    [void]$mdBuilder.AppendLine("## Cardamom v$NextVersion")
+    [void]$mdBuilder.AppendLine("")
+    if ($summaryLine) {
+        [void]$mdBuilder.AppendLine("**$summaryLine**")
         [void]$mdBuilder.AppendLine("")
-        if ($summaryLine) {
-            [void]$mdBuilder.AppendLine("**$summaryLine**")
-            [void]$mdBuilder.AppendLine("")
-        }
-        if ($bulletLines.Count -gt 0) {
-            foreach ($b in $bulletLines) {
-                [void]$mdBuilder.AppendLine($b)
-            }
-            [void]$mdBuilder.AppendLine("")
-        }
-        [void]$mdBuilder.AppendLine("### Downloads & Checksums")
-        [void]$mdBuilder.AppendLine("")
-        [void]$mdBuilder.AppendLine("| Architecture | APK Package | Size | SHA-256 |")
-        [void]$mdBuilder.AppendLine("| :--- | :--- | :--- | :--- |")
-        foreach ($item in $githubArtifactsList) {
-            $mb = [math]::Round($item.size / 1MB, 1)
-            $abi = $item.abi
-            $file = $item.file
-            $sha = $item.sha256
-            [void]$mdBuilder.AppendLine("| ``$abi`` | $file | ${mb} MB | ``$sha`` |")
-        }
-        [void]$mdBuilder.AppendLine("")
-        [void]$mdBuilder.AppendLine("> **Note:** Most modern Android devices (2018+) require ``arm64-v8a``. Emulators typically use ``x86_64``.")
-
-        [System.IO.File]::WriteAllText((Join-Path $GithubOutDir "github_release_notes.md"), $mdBuilder.ToString(), $Utf8NoBom)
-
-        # Generate update.json for GitHub / direct updates
-        $nowUtc = [System.DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
-        $updatePayload = [ordered]@{
-            versionName = $NextVersion
-            versionCode = $NextCode
-            minSdk      = $MinSdk
-            publishedAt = $nowUtc
-            artifacts   = $githubArtifactsList
-            notes       = $notesRaw.Trim()
-        }
-        $updateJson = ConvertTo-Json -InputObject $updatePayload -Depth 4
-        [System.IO.File]::WriteAllText((Join-Path $GithubOutDir "update.json"), $updateJson, $Utf8NoBom)
-    } else {
-        $srcSplit = Join-Path $RootDir "app\build\outputs\apk\github\debug\app-github-debug.apk"
-        $dstSplit = Join-Path $GithubOutDir "Cardamom-v$NextVersion-debug-github.apk"
-        if (Test-Path $srcSplit) {
-            Copy-Item -Path $srcSplit -Destination $dstSplit -Force
-            $sha = Get-Sha256Hex $dstSplit
-            $ArtifactRecords.Add([PSCustomObject]@{ Variant = "GitHub"; Name = "Cardamom-v$NextVersion-debug-github.apk"; Type = "Debug APK"; SHA256 = $sha; SizeMB = [math]::Round((Get-Item $dstSplit).Length / 1MB, 2) })
-        }
     }
+    if ($bulletLines.Count -gt 0) {
+        foreach ($b in $bulletLines) {
+            [void]$mdBuilder.AppendLine($b)
+        }
+        [void]$mdBuilder.AppendLine("")
+    }
+    [void]$mdBuilder.AppendLine("### Downloads & Checksums")
+    [void]$mdBuilder.AppendLine("")
+    [void]$mdBuilder.AppendLine("| ABI | Package | Size | SHA-256 |")
+    [void]$mdBuilder.AppendLine("| :--- | :--- | :--- | :--- |")
+    foreach ($item in $releaseArtifactsList) {
+        $mb = [math]::Round($item.size / 1MB, 1)
+        $abi = $item.abi
+        $file = $item.file
+        $sha = $item.sha256
+        [void]$mdBuilder.AppendLine("| ``$abi`` | $file | ${mb} MB | ``$sha`` |")
+    }
+    [void]$mdBuilder.AppendLine("")
+    [void]$mdBuilder.AppendLine("> **Note:** Most modern Android devices (2018+) require ``arm64-v8a``. Emulators typically use ``x86_64``.")
+
+    [System.IO.File]::WriteAllText((Join-Path $OutRoot "github_release_notes.md"), $mdBuilder.ToString(), $Utf8NoBom)
+
+    # Generate update.json for direct updates
+    $nowUtc = [System.DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+    $updatePayload = [ordered]@{
+        versionName = $NextVersion
+        versionCode = $NextCode
+        minSdk      = $MinSdk
+        publishedAt = $nowUtc
+        artifacts   = $releaseArtifactsList
+        notes       = $notesRaw.Trim()
+    }
+    $updateJson = ConvertTo-Json -InputObject $updatePayload -Depth 4
+    [System.IO.File]::WriteAllText((Join-Path $OutRoot "update.json"), $updateJson, $Utf8NoBom)
 }
 
 # --- Results & Release Instructions ------------------------------------------
@@ -520,12 +475,12 @@ Write-Host "   git push origin main --tags" -ForegroundColor White
 Write-Host ""
 
 if ($Publish) {
-    if ($Variant -eq "github" -or $Variant -eq "all") {
+    if ($BuildType -eq "release") {
         Write-Host "=== Publishing to GitHub via gh CLI ===" -ForegroundColor Yellow
-        $ghNotes = Join-Path $OutRoot "github\github_release_notes.md"
-        $filesToUpload = Get-ChildItem -Path (Join-Path $OutRoot "github") -Filter "*.apk" | ForEach-Object { $_.FullName }
-        $filesToUpload += (Join-Path $OutRoot "github\SHA256SUMS.txt")
-        $filesToUpload += (Join-Path $OutRoot "github\update.json")
+        $ghNotes = Join-Path $OutRoot "github_release_notes.md"
+        $filesToUpload = Get-ChildItem -Path $OutRoot -Filter "*.apk" | ForEach-Object { $_.FullName }
+        $filesToUpload += (Join-Path $OutRoot "SHA256SUMS.txt")
+        $filesToUpload += (Join-Path $OutRoot "update.json")
 
         $ghArgs = @("release", "create", "v$NextVersion") + $filesToUpload + @("--title", "Cardamom v$NextVersion", "--notes-file", $ghNotes)
         Write-Host "Executing: gh $($ghArgs -join ' ')"
@@ -534,11 +489,11 @@ if ($Publish) {
 }
 
 if ($UploadPlayStore -or $PlayStoreKey) {
-    if ($Variant -eq "play" -or $Variant -eq "all") {
+    if ($BuildType -eq "release") {
         Write-Host ""
         Write-Host "=== Uploading Play Store AAB Bundle ===" -ForegroundColor Yellow
-        $aabFile = Join-Path $OutRoot "play\Cardamom-v$NextVersion-play.aab"
-        $notesFile = Join-Path $OutRoot "play\playstore_release_notes.txt"
+        $aabFile = Join-Path $OutRoot "Cardamom-v$NextVersion-release.aab"
+        $notesFile = Join-Path $OutRoot "playstore_release_notes.txt"
         $uploadScript = Join-Path $RootDir "scripts\upload_playstore.ps1"
         $uploadParams = @{
             AabPath = $aabFile

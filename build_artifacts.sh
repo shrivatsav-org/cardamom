@@ -29,12 +29,11 @@ PLAYSTORE_MAX_CHARS=500
 
 usage() {
   cat <<'USAGE'
-Usage: build_artifacts.sh [release|debug] [--variant play|github|all] [--bump none|patch|minor|major] [--skip-tests] [--generate-notes] [--publish] [--upload-playstore] [--playstore-key <path>] [--track <internal|alpha|beta|production>]
+Usage: build_artifacts.sh [release|debug] [--bump none|patch|minor|major] [--skip-tests] [--generate-notes] [--publish] [--upload-playstore] [--playstore-key <path>] [--track <internal|alpha|beta|production>]
 
-  --variant <target>   Target distribution channel (alias: --platform). Default: 'all'.
-                       play    Google Play Store (signed AAB + release APK)
-                       github  Split APKs for GitHub Releases (arm64-v8a, armeabi-v7a, x86_64, x86, universal)
-                       all     Both variants
+  Release builds produce ABI split APKs (arm64-v8a, armeabi-v7a, x86_64, x86,
+  universal) plus a signed Play Store AAB. Debug builds produce split APKs only.
+  --variant/--platform is accepted for backwards compatibility but ignored.
 
   --bump <component>   How to change versionName before building. Default: 'patch'.
                        patch   bump 3rd component: 1.0.0 -> 1.0.1
@@ -193,7 +192,6 @@ echo "=========================================================="
 echo "           CARDAMOM BUILD & RELEASE PIPELINE             "
 echo "=========================================================="
 echo "Target Build Type: $BUILD_TYPE"
-echo "Target Variant:    $VARIANT"
 echo "Version Bump:      $BUMP"
 echo ""
 
@@ -251,79 +249,69 @@ echo "=== Validating Release Notes ==="
 validate_notes "$NOTES_SRC" "$PLAYSTORE_MAX_CHARS"
 echo ""
 
-# Step 4: Gradle Builds
-if [[ "$VARIANT" == "play" || "$VARIANT" == "all" ]]; then
-  echo "=== Building Play Store Variant ==="
-  if [[ "$BUILD_TYPE" == "release" ]]; then
-    run_gradle assemblePlayRelease bundlePlayRelease -PsplitApks=false -x lintVitalAnalyzePlayRelease -x lintVitalReportPlayRelease -x lintVitalPlayRelease
-  else
-    run_gradle assemblePlayDebug -PsplitApks=false
-  fi
-  echo "[OK] Play Store variant built successfully."
+# Step 4: Gradle Builds (single variant: APK splits + optional AAB)
+if [[ "$BUILD_TYPE" == "release" ]]; then
+  echo "=== Building Release Split APKs ==="
+  run_gradle assembleRelease -PsplitApks=true -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
+  echo "[OK] Release split APKs built successfully."
+  echo ""
+
+  echo "=== Building Release App Bundle (AAB) ==="
+  run_gradle bundleRelease -PsplitApks=false -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
+  echo "[OK] Release App Bundle built successfully."
+  echo ""
+else
+  echo "=== Building Debug Split APKs ==="
+  run_gradle assembleDebug -PsplitApks=true
+  echo "[OK] Debug split APKs built successfully."
   echo ""
 fi
 
-if [[ "$VARIANT" == "github" || "$VARIANT" == "all" ]]; then
-  echo "=== Building GitHub Split APK Variant ==="
-  if [[ "$BUILD_TYPE" == "release" ]]; then
-    run_gradle assembleGithubRelease -PsplitApks=true -x lintVitalAnalyzeGithubRelease -x lintVitalReportGithubRelease -x lintVitalGithubRelease
-  else
-    run_gradle assembleGithubDebug -PsplitApks=true
-  fi
-  echo "[OK] GitHub split APK variant built successfully."
-  echo ""
-fi
-
-# Step 5: Artifact Assembly
+# Step 5: Artifact Assembly (flat dist layout)
 OUT_ROOT="$ROOT_DIR/dist/$BUILD_CAP/v$NEXT_VER"
+rm -rf "$OUT_ROOT"
 mkdir -p "$OUT_ROOT"
 
-if [[ "$VARIANT" == "play" || "$VARIANT" == "all" ]]; then
-  PLAY_OUT="$OUT_ROOT/play"
-  mkdir -p "$PLAY_OUT"
-  if [[ "$BUILD_TYPE" == "release" ]]; then
-    SRC_APK="$ROOT_DIR/app/build/outputs/apk/play/release/app-play-release.apk"
-    SRC_AAB="$ROOT_DIR/app/build/outputs/bundle/playRelease/app-play-release.aab"
-    DST_APK="$PLAY_OUT/Cardamom-v$NEXT_VER-play.apk"
-    DST_AAB="$PLAY_OUT/Cardamom-v$NEXT_VER-play.aab"
+CHECKSUMS=()
+ARTIFACT_JSONS=()
+TABLE_ROWS=""
+
+for abi in arm64-v8a armeabi-v7a x86_64 x86 universal; do
+  SRC_APK="$ROOT_DIR/app/build/outputs/apk/$BUILD_TYPE/app-$abi-$BUILD_TYPE.apk"
+  DST_NAME="Cardamom-v$NEXT_VER-$abi-$BUILD_TYPE.apk"
+  DST_APK="$OUT_ROOT/$DST_NAME"
+  if [[ -f "$SRC_APK" ]]; then
     cp "$SRC_APK" "$DST_APK"
+    SHA="$(get_sha256 "$DST_APK")"
+    CHECKSUMS+=("$SHA  $DST_NAME")
+    SIZE_HUMAN="$(du -h "$DST_APK" | awk '{print $1}')"
+    TABLE_ROWS+=$'\n'"| \`$abi\` | $DST_NAME | $SIZE_HUMAN | \`$SHA\` |"
+    ARTIFACT_JSONS+=("    { \"abi\": \"$abi\", \"file\": \"$DST_NAME\", \"sha256\": \"$SHA\" }")
+  fi
+done
+
+if [[ "$BUILD_TYPE" == "release" ]]; then
+  SRC_AAB="$ROOT_DIR/app/build/outputs/bundle/release/app-release.aab"
+  DST_AAB_NAME="Cardamom-v$NEXT_VER-release.aab"
+  DST_AAB="$OUT_ROOT/$DST_AAB_NAME"
+  if [[ -f "$SRC_AAB" ]]; then
     cp "$SRC_AAB" "$DST_AAB"
-    cp "$NOTES_SRC" "$PLAY_OUT/playstore_release_notes.txt"
-    APK_SHA="$(get_sha256 "$DST_APK")"
     AAB_SHA="$(get_sha256 "$DST_AAB")"
-    echo "$APK_SHA  Cardamom-v$NEXT_VER-play.apk" > "$DST_APK.sha256"
-    echo "$AAB_SHA  Cardamom-v$NEXT_VER-play.aab" > "$DST_AAB.sha256"
-  else
-    SRC_APK="$ROOT_DIR/app/build/outputs/apk/play/debug/app-play-debug.apk"
-    cp "$SRC_APK" "$PLAY_OUT/Cardamom-v$NEXT_VER-debug-play.apk"
+    CHECKSUMS+=("$AAB_SHA  $DST_AAB_NAME")
+    TABLE_ROWS+=$'\n'"| \`aab\` | $DST_AAB_NAME | $(du -h "$DST_AAB" | awk '{print $1}') | \`$AAB_SHA\` |"
   fi
 fi
 
-if [[ "$VARIANT" == "github" || "$VARIANT" == "all" ]]; then
-  GITHUB_OUT="$OUT_ROOT/github"
-  mkdir -p "$GITHUB_OUT"
-  if [[ "$BUILD_TYPE" == "release" ]]; then
-    CHECKSUMS=()
-    ARTIFACT_JSONS=()
-    TABLE_ROWS=""
-    for abi in arm64-v8a armeabi-v7a x86_64 x86 universal; do
-      SRC_SPLIT="$ROOT_DIR/app/build/outputs/apk/github/release/app-github-$abi-release.apk"
-      DST_NAME="Cardamom-v$NEXT_VER-$abi.apk"
-      DST_SPLIT="$GITHUB_OUT/$DST_NAME"
-      if [[ -f "$SRC_SPLIT" ]]; then
-        cp "$SRC_SPLIT" "$DST_SPLIT"
-        SHA="$(get_sha256 "$DST_SPLIT")"
-        echo "$SHA  $DST_NAME" > "$DST_SPLIT.sha256"
-        CHECKSUMS+=("$SHA  $DST_NAME")
-        SIZE_HUMAN="$(du -h "$DST_SPLIT" | awk '{print $1}')"
-        TABLE_ROWS+=$'\n'"| \`$abi\` | $DST_NAME | $SIZE_HUMAN | \`$SHA\` |"
-        ARTIFACT_JSONS+=("    { \"abi\": \"$abi\", \"file\": \"$DST_NAME\", \"sha256\": \"$SHA\" }")
-      fi
-    done
-    printf "%s\n" "${CHECKSUMS[@]}" > "$GITHUB_OUT/SHA256SUMS.txt"
-    
-    # Generate github_release_notes.md
-    cat > "$GITHUB_OUT/github_release_notes.md" <<MD
+if (( ${#CHECKSUMS[@]} > 0 )); then
+  printf "%s\n" "${CHECKSUMS[@]}" > "$OUT_ROOT/SHA256SUMS.txt"
+fi
+
+cp "$NOTES_SRC" "$OUT_ROOT/playstore_release_notes.txt"
+
+if [[ "$BUILD_TYPE" == "release" ]]; then
+  NOW_UTC="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+  JOINED_ARTIFACTS=$(IFS=$',\n'; echo "${ARTIFACT_JSONS[*]}")
+  cat > "$OUT_ROOT/github_release_notes.md" <<MD
 ## Cardamom v$NEXT_VER
 
 **$(head -n 1 "$NOTES_SRC")**
@@ -332,7 +320,7 @@ $(tail -n +3 "$NOTES_SRC")
 
 ### Downloads & Checksums
 
-| Architecture | APK Package | Size | SHA-256 |
+| ABI | Package | Size | SHA-256 |
 | :--- | :--- | :--- | :--- |$TABLE_ROWS
 
 > **Note:** Most modern Android devices (2018+) require \`arm64-v8a\`. Emulators typically use \`x86_64\`. For other devices or general usage, download \`universal\`.
@@ -341,10 +329,7 @@ $(tail -n +3 "$NOTES_SRC")
 *100% Offline-First | Free & Open Source | AES-256-GCM Vault Encryption | Apache 2.0*
 MD
 
-    # Generate update.json
-    NOW_UTC="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-    JOINED_ARTIFACTS=$(IFS=$',\n'; echo "${ARTIFACT_JSONS[*]}")
-    cat > "$GITHUB_OUT/update.json" <<JSON
+  cat > "$OUT_ROOT/update.json" <<JSON
 {
   "versionName": "$NEXT_VER",
   "versionCode": $NEXT_CODE,
@@ -355,7 +340,6 @@ $JOINED_ARTIFACTS
   ]
 }
 JSON
-  fi
 fi
 
 echo "=========================================================="
@@ -376,10 +360,10 @@ echo "   git push origin main --tags"
 echo ""
 
 if [[ "$UPLOAD_PLAYSTORE" == "true" || -n "$PLAYSTORE_KEY" || -n "${PLAY_STORE_JSON_KEY:-}" ]]; then
-  if [[ "$VARIANT" == "play" || "$VARIANT" == "all" ]]; then
+  if [[ "$BUILD_TYPE" == "release" ]]; then
     echo "=== Uploading Play Store AAB Bundle ==="
-    AAB_FILE="$OUT_ROOT/play/Cardamom-v$NEXT_VER-play.aab"
-    NOTES_FILE="$OUT_ROOT/play/playstore_release_notes.txt"
+    AAB_FILE="$OUT_ROOT/Cardamom-v$NEXT_VER-release.aab"
+    NOTES_FILE="$OUT_ROOT/playstore_release_notes.txt"
     if command -v python3 >/dev/null 2>&1; then
       python3 "$ROOT_DIR/scripts/upload_playstore.py" --aab "$AAB_FILE" --track "$PLAY_TRACK" --status "$PLAY_STATUS" --notes "$NOTES_FILE" ${PLAYSTORE_KEY:+--key "$PLAYSTORE_KEY"}
     elif command -v pwsh >/dev/null 2>&1; then

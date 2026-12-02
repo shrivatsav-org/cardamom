@@ -74,21 +74,30 @@ cd cardamom
 # Run unit and regression tests
 ./gradlew test
 
-# Build debug APK
+# Build debug ABI split APKs
 ./gradlew assembleDebug
 
-# Build minified, R8-optimized release APK
-./gradlew assembleRelease
+# Build minified, R8-optimized release ABI split APKs
+./gradlew dist
+
+# Build the signed release App Bundle (AAB)
+./gradlew distBundle
 ```
 
-The compiled release APK is generated at:
+Both release commands stage their outputs in `dist/release/`:
 ```
-app/build/outputs/apk/release/app-release.apk
+dist/release/Cardamom-v<version>-arm64-v8a-release.apk
+dist/release/Cardamom-v<version>-universal-release.apk
+dist/release/Cardamom-v<version>-release.aab
+dist/release/SHA256SUMS.txt
+dist/release/build-info.json
 ```
+
+Run `./gradlew dist` first, then `./gradlew distBundle`, to keep both the APKs and the AAB in `dist/release/`.
 
 ### Install onto Connected Device
 ```bash
-adb install -r app/build/outputs/apk/release/app-release.apk
+adb install -r dist/release/Cardamom-v<version>-universal-release.apk
 ```
 
 ---

@@ -1,9 +1,128 @@
+import java.io.File
+import java.security.MessageDigest
 import java.util.Properties
+import javax.inject.Inject
 
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+}
+
+/**
+ * Copies APK/AAB outputs into a dist/ folder, adds versioned names,
+ * SHA-256 checksums and a small build-info manifest.
+ */
+abstract class StageDistTask : DefaultTask() {
+  init {
+    // dist/ is a generated output that users (or CI) may delete between runs;
+    // always re-stage when the finalized assemble/bundle task runs.
+    outputs.upToDateWhen { false }
+  }
+
+  @get:InputFiles
+  @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val artifactSources: ConfigurableFileCollection
+
+  @get:OutputDirectory
+  abstract val outputDir: DirectoryProperty
+
+  @get:Input
+  abstract val variantLabel: Property<String>
+
+  @get:Input
+  abstract val artifactExtension: Property<String>
+
+  @get:Input
+  abstract val versionName: Property<String>
+
+  @get:Input
+  abstract val versionCode: Property<Int>
+
+  @get:Input
+  abstract val minSdk: Property<Int>
+
+  @get:Inject
+  abstract val fs: FileSystemOperations
+
+  @TaskAction
+  fun stage() {
+    val out = outputDir.get().asFile
+    out.mkdirs()
+
+    val prefix = "Cardamom-v${versionName.get()}-"
+
+    // Drop artifacts from other versions so dist only reflects the current build.
+    out.listFiles { file ->
+      file.isFile && (file.extension == "apk" || file.extension == "aab") &&
+        !file.name.startsWith(prefix)
+    }?.forEach { it.delete() }
+
+    val extension = artifactExtension.get()
+    val artifacts = artifactSources.asFileTree.files
+      .filter { it.isFile && it.extension == extension }
+      .sortedBy { it.name }
+
+    if (artifacts.isEmpty()) {
+      logger.warn("No .$extension artifacts found for ${variantLabel.get()}; nothing staged in $out")
+      return
+    }
+
+    artifacts.forEach { source ->
+      val stagedName = "$prefix${source.name.removePrefix("app-")}"
+      fs.copy {
+        from(source)
+        into(out)
+        rename { stagedName }
+      }
+    }
+
+    // Checksums cover every current-version artifact already in dist, so separate
+    // assemble and bundle invocations (APKs then AAB) accumulate correctly.
+    val stagedArtifacts = out.listFiles { file ->
+      file.isFile && (file.extension == "apk" || file.extension == "aab") &&
+        file.name.startsWith(prefix)
+    }?.sortedBy { it.name } ?: emptyList()
+
+    val checksumLines = mutableListOf<String>()
+    val manifestEntries = mutableListOf<String>()
+    stagedArtifacts.forEach { artifact ->
+      val sha = sha256(artifact)
+      checksumLines += "$sha  ${artifact.name}"
+      manifestEntries +=
+        "    {\"file\": \"${artifact.name}\", \"sha256\": \"$sha\", \"sizeBytes\": ${artifact.length()}}"
+    }
+
+    File(out, "SHA256SUMS.txt").writeText(checksumLines.joinToString("\n") + "\n")
+    File(out, "build-info.json").writeText(
+      buildString {
+        appendLine("{")
+        appendLine("  \"variant\": \"${variantLabel.get()}\",")
+        appendLine("  \"versionName\": \"${versionName.get()}\",")
+        appendLine("  \"versionCode\": ${versionCode.get()},")
+        appendLine("  \"minSdk\": ${minSdk.get()},")
+        appendLine("  \"artifacts\": [")
+        appendLine(manifestEntries.joinToString(",\n"))
+        appendLine("  ]")
+        appendLine("}")
+      }
+    )
+
+    logger.lifecycle("Staged ${stagedArtifacts.size} artifact(s) in ${out.absolutePath}")
+  }
+
+  private fun sha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+      val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+      while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        digest.update(buffer, 0, read)
+      }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+  }
 }
 
 val keystoreProperties = Properties().apply {
@@ -21,18 +140,25 @@ android {
     versionCode = 7
     versionName = "1.0.5"
   }
-  flavorDimensions += "distribution"
-  productFlavors {
-    create("play") {
-      dimension = "distribution"
-    }
-    create("github") {
-      dimension = "distribution"
-    }
+  // APK ABI splits (plus a universal APK). AGP does not allow building ABI splits and
+  // an app bundle in the same invocation, so splits are disabled when a bundle task is
+  // requested. Override explicitly with -PsplitApks=true|false.
+  val requestedTasks = gradle.startParameter.taskNames
+  val wantsBundle = requestedTasks.any { it.contains("bundle", ignoreCase = true) }
+  val wantsAssemble = requestedTasks.any {
+    it.contains("assemble", ignoreCase = true) || it.equals("dist", ignoreCase = true)
   }
-  val enableSplits = project.findProperty("splitApks")?.toString()?.toBoolean()
-    ?: (gradle.startParameter.taskNames.any { it.contains("github", ignoreCase = true) } &&
-        gradle.startParameter.taskNames.none { it.contains("bundle", ignoreCase = true) || it.contains("play", ignoreCase = true) })
+  val splitOverride = project.findProperty("splitApks")?.toString()?.toBoolean()
+  if (wantsBundle && wantsAssemble) {
+    throw GradleException(
+      "ABI splits and an AAB cannot be built in the same Gradle invocation. " +
+        "Run `./gradlew dist` (APKs) and `./gradlew distBundle` (AAB) separately."
+    )
+  }
+  if (wantsBundle && splitOverride == true) {
+    throw GradleException("Cannot use -PsplitApks=true when building an AAB; omit the flag or use -PsplitApks=false.")
+  }
+  val enableSplits = splitOverride ?: !wantsBundle
   splits {
     abi {
       isEnable = enableSplits
@@ -90,6 +216,45 @@ android {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
   }
+}
+
+// --- dist/ staging -----------------------------------------------------------
+// Every assemble/bundle task copies its APK/AAB outputs into dist/<buildType>/.
+val distVersionName = android.defaultConfig.versionName ?: "0.0.0"
+val distVersionCode = android.defaultConfig.versionCode ?: 0
+val distMinSdk = android.defaultConfig.minSdk ?: 0
+
+listOf("debug", "release").forEach { buildType ->
+  val cap = buildType.replaceFirstChar { it.uppercase() }
+  val distDir = rootProject.layout.projectDirectory.dir("dist/$buildType")
+
+  val stageApkTask = tasks.register<StageDistTask>("stage${cap}ApkDist") {
+    group = "distribution"
+    description = "Stage $buildType APK outputs into dist/$buildType"
+    artifactSources.from(layout.buildDirectory.dir("outputs/apk/$buildType"))
+    artifactExtension.set("apk")
+    outputDir.set(distDir)
+    variantLabel.set(buildType)
+    versionName.set(distVersionName)
+    versionCode.set(distVersionCode)
+    minSdk.set(distMinSdk)
+    mustRunAfter("assemble$cap")
+  }
+  tasks.matching { it.name == "assemble$cap" }.configureEach { finalizedBy(stageApkTask) }
+
+  val stageBundleTask = tasks.register<StageDistTask>("stage${cap}BundleDist") {
+    group = "distribution"
+    description = "Stage $buildType AAB output into dist/$buildType"
+    artifactSources.from(layout.buildDirectory.dir("outputs/bundle/$buildType"))
+    artifactExtension.set("aab")
+    outputDir.set(distDir)
+    variantLabel.set(buildType)
+    versionName.set(distVersionName)
+    versionCode.set(distVersionCode)
+    minSdk.set(distMinSdk)
+    mustRunAfter("bundle$cap")
+  }
+  tasks.matching { it.name == "bundle$cap" }.configureEach { finalizedBy(stageBundleTask) }
 }
 
 kotlin {
@@ -162,6 +327,4 @@ dependencies {
   implementation("androidx.navigation:navigation-compose:2.8.9")
   implementation("androidx.compose.material:material-icons-core")
   implementation("androidx.compose.material:material-icons-extended")
-
-  "playImplementation"(libs.billing.ktx)
 }

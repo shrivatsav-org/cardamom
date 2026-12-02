@@ -126,27 +126,4 @@ class Prefs(ctx: Context) {
     var lastSupportPromptTime: Long
         get() = sp.getLong("last_support_prompt_time", 0L)
         set(v) { sp.edit().putLong("last_support_prompt_time", v).apply() }
-
-    // Licensing & 7-Day Free Trial
-    var trialStarted: Boolean
-        get() = sp.getBoolean("trial_started", false)
-        set(v) { sp.edit().putBoolean("trial_started", v).apply() }
-    var trialStartDate: Long
-        get() = sp.getLong("trial_start_date", 0L)
-        set(v) { sp.edit().putLong("trial_start_date", v).apply() }
-    var trialExpiresDate: Long
-        get() = sp.getLong("trial_expires_date", 0L)
-        set(v) { sp.edit().putLong("trial_expires_date", v).apply() }
-    var isPremium: Boolean
-        get() = sp.getBoolean("is_premium", false)
-        set(v) { sp.edit().putBoolean("is_premium", v).apply() }
-    var lastSeenTimestamp: Long
-        get() = sp.getLong("last_seen_timestamp", 0L)
-        set(v) { sp.edit().putLong("last_seen_timestamp", v).apply() }
-    var lastUptimeTicks: Long
-        get() = sp.getLong("last_uptime_ticks", 0L)
-        set(v) { sp.edit().putLong("last_uptime_ticks", v).apply() }
-    var trialEndingDismissed: Boolean
-        get() = sp.getBoolean("trial_ending_dismissed", false)
-        set(v) { sp.edit().putBoolean("trial_ending_dismissed", v).apply() }
 }

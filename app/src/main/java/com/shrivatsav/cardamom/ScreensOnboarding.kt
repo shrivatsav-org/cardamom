@@ -485,15 +485,6 @@ fun SetupCompleteScreen(
                     )
                 }
                 Sep()
-                Row2("Membership") {
-                    Text(
-                        text = DistributionBridge.membershipLabel(vm),
-                        color = C.Mint,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                Sep()
                 Row2("App Lock") {
                     Text(
                         if (vm.pendingLock) "Fingerprint / PIN Protected" else "Unlocked",
@@ -527,7 +518,7 @@ fun SetupCompleteScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Dots(active = if (DistributionBridge.hasOnboardingPaywall) 6 else 5, total = DistributionBridge.onboardingTotalSteps)
+            Dots(active = 5, total = 6)
             Spacer(Modifier.height(16.dp))
             PrimaryButton("Start adding cards", onClick = {
                 vm.finishOnboarding()

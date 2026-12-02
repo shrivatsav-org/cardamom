@@ -518,7 +518,7 @@ fun OnboardingDeveloperSupportScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Dots(active = if (DistributionBridge.hasOnboardingPaywall) 5 else 4, total = DistributionBridge.onboardingTotalSteps)
+            Dots(active = 4, total = 6)
             Spacer(Modifier.height(18.dp))
             PrimaryButton("Continue", onClick = onNext)
         }

@@ -6,15 +6,6 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
-      variant:
-        description: 'Build variant to produce (all, github, or play)'
-        required: true
-        default: 'all'
-        type: choice
-        options:
-          - all
-          - github
-          - play
       play_track:
         description: 'Google Play release track'
         required: true
@@ -68,15 +59,14 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run Unit Tests (GitHub & Play flavors)
-        run: ./gradlew testGithubDebugUnitTest testPlayDebugUnitTest --continue
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest --continue
 
   build-and-release:
     name: Build & Publish Artifacts
     needs: validate-and-test
     runs-on: ubuntu-latest
     env:
-      BUILD_VARIANT: ${{ github.event.inputs.variant || 'all' }}
       PLAY_TRACK: ${{ github.event.inputs.play_track || 'internal' }}
       PLAY_STATUS: ${{ github.event.inputs.play_status || 'completed' }}
       UPLOAD_PLAY: ${{ github.event_name == 'push' || github.event.inputs.upload_playstore == 'true' }}
@@ -124,7 +114,7 @@ jobs:
 
       - name: Build Artifacts via Build Script
         run: |
-          ./build_artifacts.sh release --variant "$BUILD_VARIANT" --bump none --skip-tests
+          ./build_artifacts.sh release --bump none --skip-tests
 
       - name: Stage Artifacts Info
         id: staging
@@ -134,23 +124,23 @@ jobs:
           echo "Detected version: $VERSION"
 
       - name: Create GitHub Release (Split APKs & Checksums)
-        if: ${{ env.PUBLISH_GH == 'true' && (env.BUILD_VARIANT == 'github' || env.BUILD_VARIANT == 'all') }}
+        if: ${{ env.PUBLISH_GH == 'true' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', steps.staging.outputs.version) }}
           name: Cardamom v${{ steps.staging.outputs.version }}
-          body_path: dist/Release/v${{ steps.staging.outputs.version }}/github/github_release_notes.md
+          body_path: dist/Release/v${{ steps.staging.outputs.version }}/github_release_notes.md
           draft: false
           prerelease: false
           files: |
-            dist/Release/v${{ steps.staging.outputs.version }}/github/*.apk
-            dist/Release/v${{ steps.staging.outputs.version }}/github/SHA256SUMS.txt
-            dist/Release/v${{ steps.staging.outputs.version }}/github/update.json
+            dist/Release/v${{ steps.staging.outputs.version }}/*.apk
+            dist/Release/v${{ steps.staging.outputs.version }}/SHA256SUMS.txt
+            dist/Release/v${{ steps.staging.outputs.version }}/update.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Prepare Play Store Release Notes
-        if: ${{ env.UPLOAD_PLAY == 'true' && (env.BUILD_VARIANT == 'play' || env.BUILD_VARIANT == 'all') }}
+        if: ${{ env.UPLOAD_PLAY == 'true' }}
         run: |
           mkdir -p distribution/whatsnew
           # Default language en-US
@@ -158,12 +148,12 @@ jobs:
 
       - name: Upload AAB to Google Play Store
         # NOTE: secrets.* cannot be used directly in `if:` — checked via job env.
-        if: ${{ env.UPLOAD_PLAY == 'true' && (env.BUILD_VARIANT == 'play' || env.BUILD_VARIANT == 'all') && env.PLAY_JSON_KEY_PRESENT == 'true' }}
+        if: ${{ env.UPLOAD_PLAY == 'true' && env.PLAY_JSON_KEY_PRESENT == 'true' }}
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_JSON_KEY }}
           packageName: com.shrivatsav.cardamom
-          releaseFiles: dist/Release/v${{ steps.staging.outputs.version }}/play/Cardamom-v${{ steps.staging.outputs.version }}-play.aab
+          releaseFiles: dist/Release/v${{ steps.staging.outputs.version }}/Cardamom-v${{ steps.staging.outputs.version }}-release.aab
           track: ${{ env.PLAY_TRACK }}
           status: ${{ env.PLAY_STATUS }}
           whatsNewDirectory: distribution/whatsnew

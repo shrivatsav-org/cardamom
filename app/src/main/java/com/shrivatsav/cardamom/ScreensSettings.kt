@@ -64,28 +64,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f).clickable { newName = vm.userName; renameDialog = true }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(vm.userName, fontSize = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                    // PRO badge only in Play build. GitHub build reports Premium
-                    // by design (everything unlocked, no purchase), so PRO there
-                    // would be misleading.
-                    if (DistributionBridge.isPlayDistribution && vm.licenseState is LicenseState.Premium) {
-                        Spacer(Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(C.Yellow)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "PRO",
-                                color = C.StaticInk,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                }
+                Text(vm.userName, fontSize = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 Text(
                     if (vm.userAvatarPath != null) "Tap photo to change" else "Tap photo to add avatar",
                     color = C.Muted,
@@ -98,7 +77,6 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
                 modifier = Modifier.clickable { newName = vm.userName; renameDialog = true },
             )
         }
-        DistributionBridge.SettingsLicensingHeader(vm = vm)
         GroupTitle("Security")
         Group {
             Row2("App lock") {
@@ -217,7 +195,6 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
                 },
             )
         }
-        DistributionBridge.SettingsLicensingSection(vm = vm)
         GroupTitle("Support & Donations")
         Group {
             SettingLinkRow(

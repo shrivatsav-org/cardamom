@@ -178,8 +178,6 @@ fun WalletScreen(
                 )
             }
 
-            DistributionBridge.WalletTrialBanner(vm = vm, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
-
             Row(
                 Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp).height(52.dp).clip(RoundedCornerShape(26.dp)).background(C.Surface).padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,

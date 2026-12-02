@@ -15,16 +15,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = CardRepository(app)
     private val prefs = Prefs(app)
 
-    private val distribution = DistributionBridge.createController(app, prefs, viewModelScope)
-
-    val licenseState: LicenseState get() = distribution.licenseState
-    val isPaywallLocked: Boolean get() = distribution.isPaywallLocked
-    var showPurchaseSuccess: Boolean
-        get() = distribution.showPurchaseSuccess
-        set(value) { distribution.showPurchaseSuccess = value }
-    val showTrialEndingSheet: Boolean get() = distribution.showTrialEndingSheet
-    val premiumPrice: String get() = distribution.premiumPrice
-
     val cards = repo.cards
     private val docRepo = DocumentRepository(app)
     val documents = docRepo.documents
@@ -131,37 +121,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 locked = true
             }
         }
-        distribution.onForeground()
         checkPeriodicSupportPrompt()
-    }
-
-    fun startTrial() {
-        distribution.startTrial()
-    }
-
-    fun launchBilling(activity: android.app.Activity) {
-        distribution.launchBilling(activity)
-    }
-
-    fun restorePurchase(onResult: (Boolean) -> Unit) {
-        distribution.restorePurchase(onResult)
-    }
-
-    fun checkTrialEndingPrompt() {
-        distribution.checkTrialEndingPrompt()
-    }
-
-    fun dismissTrialEndingSheet() {
-        distribution.dismissTrialEndingSheet()
-    }
-
-    fun dismissPurchaseSuccess() {
-        distribution.dismissPurchaseSuccess()
     }
 
     override fun onCleared() {
         super.onCleared()
-        distribution.destroy()
     }
     fun checkPeriodicSupportPrompt() {
         if (!onboarded || locked) return
@@ -252,7 +216,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (f.isDirectory) f.deleteRecursively() else f.delete()
             }
         }
-        // Reset preferences (onboarding, pins, trial/premium flags, lock).
+        // Reset preferences (onboarding, pins, lock).
         // Includes the EncryptedSharedPreferences file ("cardamom_secure").
         runCatching {
             getApplication<Application>()

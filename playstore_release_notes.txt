@@ -1,7 +1,7 @@
-Cardamom v1.0.4: Universal PDF and Word document scanner and viewer
+Cardamom v1.0.17: Completely free with a cleaner, refined UI
 
-- Added support to import and view PDFs, DOCX, DOC, and text documents
-- Fixed black screen issue when choosing PDFs from Drive or phone storage
-- Added automatic multi-page splitting and high-resolution rendering
-- Added in-app inspection for multi-page documents and original files
-- Improved document export and sharing with high quality page rendering
+- Made all features completely free with no trial or paywall
+- Added pinch-to-zoom and swipeable previews for documents
+- Simplified card and document editing with custom attributes
+- Refined light mode contrast, modals, and screen transitions
+- Added compact pinned cards and quick search clear on home

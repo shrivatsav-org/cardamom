@@ -133,6 +133,7 @@ android {
     targetSdk = 37
     versionCode = 21
     versionName = "1.0.18"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   // APK ABI splits (plus a universal APK). AGP does not allow building ABI splits and
   // an app bundle in the same invocation, so splits are disabled when a bundle task is

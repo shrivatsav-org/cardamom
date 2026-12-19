@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -177,11 +178,15 @@ fun CField(
     singleLine: Boolean = false,
     maxLines: Int = 4,
     onImeAction: () -> Unit = {},
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) =
     OutlinedTextField(
         value = value, onValueChange = onChange, modifier = modifier.fillMaxWidth(),
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = singleLine, maxLines = maxLines, shape = RoundedCornerShape(18.dp),
+        visualTransformation = visualTransformation,
+        trailingIcon = trailingIcon,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = imeAction),
         keyboardActions = KeyboardActions(
             onDone = { onImeAction() },

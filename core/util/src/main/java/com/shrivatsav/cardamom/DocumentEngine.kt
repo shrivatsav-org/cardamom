@@ -1018,9 +1018,13 @@ object DocumentEngine {
         val fromDisk = jpegs.sortedBy { it.name }.mapNotNull { VaultCrypto.decodeBitmapFile(it) }
         if (fromDisk.isNotEmpty()) return fromDisk
 
-        // 5. Guaranteed fallback: return clean styled document cover
-        renderProtectedPdfPlaceholder(doc.title.ifBlank { doc.docType }, doc.fileSize)?.let {
-            return listOf(it)
+        // 5. Fallback placeholder only if an actual backing file exists on disk
+        val hasBackingFile = (doc.pdfPath != null && File(doc.pdfPath!!).let { it.exists() && it.length() > 0 }) ||
+            (doc.uriPath.isNotBlank() && File(doc.uriPath).let { it.exists() && it.length() > 0 })
+        if (hasBackingFile) {
+            renderProtectedPdfPlaceholder(doc.title.ifBlank { doc.docType }, doc.fileSize)?.let {
+                return listOf(it)
+            }
         }
         return emptyList()
     }

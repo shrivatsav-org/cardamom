@@ -1,5 +1,6 @@
 package com.shrivatsav.cardamom
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -7,6 +8,9 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,13 +19,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.EOFException
+import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
+import javax.crypto.AEADBadTagException
+import javax.crypto.BadPaddingException
 
 @Composable
 fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
@@ -580,56 +593,105 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
 @Composable
 fun BackupScreen(vm: AppViewModel, onBack: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val cards by vm.cards.collectAsState()
     val documents by vm.documents.collectAsState()
     var protect by remember { mutableStateOf(true) }
     var exportDialog by remember { mutableStateOf(false) }
-    var importBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var importUri by remember { mutableStateOf<Uri?>(null) }
     var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     var pendingPass by remember { mutableStateOf<CharArray?>(null) }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) {
-            try {
-                val plain = Backup.build(cards, documents)
-                val bytes = pendingPass?.let { Backup.encrypt(plain, it) } ?: plain
-                ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                vm.markBackup()
-                Toast.makeText(ctx, "Backup saved", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(ctx, "Couldn't save the backup", Toast.LENGTH_SHORT).show()
-            }
-        }
+        val pass = pendingPass
         pendingPass = null
+        if (uri != null) {
+            scope.launch {
+                vm.busyText = "Creating backup..."
+                try {
+                    withContext(Dispatchers.IO) {
+                        val out = ctx.contentResolver.openOutputStream(uri)
+                            ?: throw IOException("Could not open destination file")
+                        out.use { Backup.exportToStream(cards, documents, it, pass) }
+                    }
+                    vm.markBackup()
+                    Toast.makeText(ctx, "Backup saved", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(ctx, "Couldn't save the backup", Toast.LENGTH_SHORT).show()
+                } finally {
+                    pass?.fill('\u0000')
+                    vm.busyText = null
+                }
+            }
+        } else {
+            pass?.fill('\u0000')
+        }
     }
 
-    fun finishImport(bytes: ByteArray, pass: CharArray?) {
-        try {
-            val plain = if (Backup.isEncrypted(bytes)) Backup.decrypt(bytes, pass ?: CharArray(0)) else bytes
-            val n = vm.importCards(Backup.parse(plain))
-            val docs = Backup.parseDocuments(plain)
-            val m = vm.importDocuments(docs)
-            Toast.makeText(ctx, "Imported $n card(s) and $m document(s) (metadata only — re-scan for page images)", Toast.LENGTH_LONG).show()
-            importBytes = null
-        } catch (e: Exception) {
-            Toast.makeText(ctx, "Couldn't read that file. Wrong password?", Toast.LENGTH_LONG).show()
+    fun finishImport(uri: Uri, pass: CharArray?) {
+        scope.launch {
+            vm.busyText = "Restoring backup..."
+            try {
+                val existingCardIds = cards.map { it.id }.toSet()
+                val existingDocIds = documents.map { it.id }.toSet()
+                val result = withContext(Dispatchers.IO) {
+                    val stream = ctx.contentResolver.openInputStream(uri)
+                        ?: throw IOException("Could not open backup file")
+                    stream.use { Backup.importFromStream(ctx, it, pass, existingCardIds, existingDocIds) }
+                }
+                val n = vm.importCards(result.cards)
+                val m = vm.importDocuments(result.documents)
+                val msg = if (result.isLegacyMetadataOnly) {
+                    "Imported $n card(s) and $m document(s) (metadata only)"
+                } else {
+                    "Imported $n card(s), $m document(s), and ${result.restoredAssetCount} image(s)"
+                }
+                Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                importUri = null
+            } catch (e: Exception) {
+                val msg = when (e) {
+                    is AEADBadTagException, is BadPaddingException -> "Wrong password or tampered backup"
+                    is EOFException, is IllegalArgumentException, is org.json.JSONException, is java.util.zip.ZipException ->
+                        "Invalid or corrupted backup file"
+                    else -> "Couldn't read backup file"
+                }
+                Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+            } finally {
+                pass?.fill('\u0000')
+                vm.busyText = null
+            }
         }
     }
 
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val bytes = try {
-                ctx.contentResolver.openInputStream(uri)?.use { input ->
-                    val out = java.io.ByteArrayOutputStream()
-                    Files.copyBounded(input, out, max = 20_000_000L)
-                    out.toByteArray()
+            scope.launch {
+                val encrypted = try {
+                    withContext(Dispatchers.IO) {
+                        val head = ByteArray(9)
+                        val read = ctx.contentResolver.openInputStream(uri)?.use { input ->
+                            var total = 0
+                            while (total < head.size) {
+                                val r = input.read(head, total, head.size - total)
+                                if (r < 0) break
+                                total += r
+                            }
+                            total
+                        } ?: throw IOException("Could not open backup file")
+                        read == head.size && Backup.isEncryptedHeader(head)
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(ctx, "Couldn't open backup file", Toast.LENGTH_LONG).show()
+                    null
                 }
-            } catch (e: Exception) {
-                Toast.makeText(ctx, "Backup file too large", Toast.LENGTH_LONG).show()
-                null
-            }
-            if (bytes != null) {
-                if (Backup.isEncrypted(bytes)) { password = ""; importBytes = bytes } else finishImport(bytes, null)
+                if (encrypted == true) {
+                    password = ""
+                    showPassword = false
+                    importUri = uri
+                } else if (encrypted == false) {
+                    finishImport(uri, null)
+                }
             }
         }
     }
@@ -650,12 +712,20 @@ fun BackupScreen(vm: AppViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         ToggleRow("Protect with a password", "Encrypts the file", protect) { protect = it }
         Text(
-            "Backups hold card and document details (metadata + extracted fields). Original files, page images and logos stay on this phone and must be re-scanned after a restore. Nothing leaves your phone unless you send it.",
+            "Backups include card and document details, attributes, card photos, logos, and document page images. Original attached files (such as raw PDFs) stay on this phone. Nothing leaves your phone unless you send it.",
             color = C.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp),
         )
         Spacer(Modifier.weight(1f))
         PrimaryButton("Export backup file", {
-            if (protect) { password = ""; exportDialog = true } else { vm.external(); pendingPass = null; create.launch("cardamom-backup.cardamom") }
+            if (protect) {
+                password = ""
+                showPassword = false
+                exportDialog = true
+            } else {
+                vm.external()
+                pendingPass = null
+                create.launch("cardamom-backup.cardamom")
+            }
         })
         Spacer(Modifier.height(10.dp))
         SecondaryButton("Import backup file", { vm.external(); open.launch(arrayOf("*/*")) })
@@ -663,40 +733,84 @@ fun BackupScreen(vm: AppViewModel, onBack: () -> Unit) {
     }
 
     if (exportDialog) {
+        val submitExport = {
+            if (password.length >= 12) {
+                pendingPass = password.toCharArray()
+                exportDialog = false
+                vm.external()
+                create.launch("cardamom-backup.cardamom")
+            }
+        }
         CardamomModal(
             onDismiss = { exportDialog = false },
             title = "Set backup password",
             subtitle = "Choose a password with at least 12 characters to encrypt your backup",
         ) {
-            CField("Password", password, { password = it }, keyboard = KeyboardType.Password)
+            CField(
+                label = "Password",
+                value = password,
+                onChange = { password = it },
+                keyboard = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+                singleLine = true,
+                maxLines = 1,
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(
+                            imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = if (showPassword) "Hide password" else "Show password",
+                            tint = C.Muted,
+                        )
+                    }
+                },
+                onImeAction = submitExport,
+            )
             Spacer(Modifier.height(20.dp))
             PrimaryButton(
                 text = "Encrypt & export",
-                onClick = {
-                    pendingPass = password.toCharArray()
-                    exportDialog = false
-                    vm.external()
-                    create.launch("cardamom-backup.cardamom")
-                },
+                onClick = submitExport,
                 enabled = password.length >= 12,
             )
             Spacer(Modifier.height(8.dp))
         }
     }
 
-    importBytes?.let { bytes ->
+    importUri?.let { uri ->
+        val submitImport = {
+            if (password.isNotEmpty()) {
+                finishImport(uri, password.toCharArray())
+            }
+        }
         CardamomModal(
-            onDismiss = { importBytes = null },
+            onDismiss = { importUri = null },
             title = "Enter backup password",
             subtitle = "This backup is password-protected. Enter the password to restore.",
         ) {
-            CField("Password", password, { password = it }, keyboard = KeyboardType.Password)
+            CField(
+                label = "Password",
+                value = password,
+                onChange = { password = it },
+                keyboard = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+                singleLine = true,
+                maxLines = 1,
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(
+                            imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = if (showPassword) "Hide password" else "Show password",
+                            tint = C.Muted,
+                        )
+                    }
+                },
+                onImeAction = submitImport,
+            )
             Spacer(Modifier.height(20.dp))
             PrimaryButton(
                 text = "Unlock & import",
-                onClick = {
-                    finishImport(bytes, password.toCharArray())
-                },
+                onClick = submitImport,
                 enabled = password.isNotEmpty(),
             )
             Spacer(Modifier.height(8.dp))

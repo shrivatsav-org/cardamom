@@ -289,17 +289,53 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun importCards(list: List<WalletCard>): Int {
-        val have = cards.value.map { it.id }.toSet()
+        val existing = cards.value
+        val have = existing.map { it.id }.toSet()
         val fresh = list.filter { it.id !in have }
-        fresh.forEach { repo.upsert(it) }
+        if (fresh.isEmpty()) return 0
+
+        var newPinnedId = pinnedCardId
+        val normalizedFresh = fresh.map { card ->
+            if (card.isPinned && newPinnedId == null) {
+                newPinnedId = card.id
+                card
+            } else if (card.isPinned) {
+                card.copy(isPinned = false)
+            } else {
+                card
+            }
+        }
+        if (newPinnedId != pinnedCardId) {
+            pinnedCardId = newPinnedId
+            prefs.pinnedCardId = newPinnedId
+        }
+        repo.saveAll(normalizedFresh.reversed() + existing)
         return fresh.size
     }
 
-    /** Restore document metadata from a backup (page images must be re-scanned). */
+    /** Restore documents (and any restored page images) from a backup. */
     fun importDocuments(list: List<WalletDocument>): Int {
-        val have = documents.value.map { it.id }.toSet()
+        val existing = documents.value
+        val have = existing.map { it.id }.toSet()
         val fresh = list.filter { it.id !in have }
-        fresh.forEach { docRepo.upsert(it) }
+        if (fresh.isEmpty()) return 0
+
+        var newPinnedId = pinnedDocId
+        val normalizedFresh = fresh.map { doc ->
+            if (doc.isPinned && newPinnedId == null) {
+                newPinnedId = doc.id
+                doc
+            } else if (doc.isPinned) {
+                doc.copy(isPinned = false)
+            } else {
+                doc
+            }
+        }
+        if (newPinnedId != pinnedDocId) {
+            pinnedDocId = newPinnedId
+            prefs.pinnedDocId = newPinnedId
+        }
+        docRepo.saveAll(normalizedFresh.reversed() + existing)
         return fresh.size
     }
 

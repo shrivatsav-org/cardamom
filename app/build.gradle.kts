@@ -1,6 +1,5 @@
 import java.io.File
 import java.security.MessageDigest
-import java.util.Properties
 import javax.inject.Inject
 
 plugins {
@@ -125,11 +124,6 @@ abstract class StageDistTask : DefaultTask() {
   }
 }
 
-val keystoreProperties = Properties().apply {
-  val keystorePropertiesFile = project.file("keystore.properties")
-  if (keystorePropertiesFile.exists()) keystorePropertiesFile.inputStream().use { load(it) }
-}
-
 android {
   namespace = "com.shrivatsav.cardamom"
   compileSdk = 37
@@ -137,8 +131,8 @@ android {
     applicationId = "com.shrivatsav.cardamom"
     minSdk = 30
     targetSdk = 37
-    versionCode = 20
-    versionName = "1.0.17"
+    versionCode = 21
+    versionName = "1.0.18"
   }
   // APK ABI splits (plus a universal APK). AGP does not allow building ABI splits and
   // an app bundle in the same invocation, so splits are disabled when a bundle task is
@@ -171,18 +165,12 @@ android {
   signingConfigs {
     create("release") {
       val storeFilePath = System.getenv("KEYSTORE_FILE")
-        ?: keystoreProperties.getProperty("storeFile")
+        ?: System.getenv("STORE_FILE")
         ?: "cardamom-release.jks"
       storeFile = project.file(storeFilePath)
-      storePassword = System.getenv("KEYSTORE_PASSWORD")
-        ?: keystoreProperties.getProperty("storePassword")
-        ?: ""
-      keyAlias = System.getenv("KEY_ALIAS")
-        ?: keystoreProperties.getProperty("keyAlias")
-        ?: "cardamom"
-      keyPassword = System.getenv("KEY_PASSWORD")
-        ?: keystoreProperties.getProperty("keyPassword")
-        ?: ""
+      storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
+      keyAlias = System.getenv("KEY_ALIAS") ?: "cardamom"
+      keyPassword = System.getenv("KEY_PASSWORD") ?: ""
       enableV1Signing = true
       enableV2Signing = true
     }

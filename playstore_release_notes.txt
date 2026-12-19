@@ -1,7 +1,7 @@
-Cardamom v1.0.17: Completely free with a cleaner, refined UI
+Cardamom v1.0.18: Redesigned scanner and true edge-to-edge UI
 
-- Made all features completely free with no trial or paywall
-- Added pinch-to-zoom and swipeable previews for documents
-- Simplified card and document editing with custom attributes
-- Refined light mode contrast, modals, and screen transitions
-- Added compact pinned cards and quick search clear on home
+- Redesigned card and document scanner with animated frame guides
+- Added quick portrait and landscape toggle pills in the scanner
+- Enabled true edge-to-edge system bars and modals across all screens
+- Improved keyboard spacing when editing cards, documents, and backups
+- Refined snackbar layout with a sleeker pill and quick dismiss button

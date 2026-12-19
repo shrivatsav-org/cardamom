@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -52,63 +54,80 @@ private fun CardFan(modifier: Modifier = Modifier) {
     }
     val fanColors = listOf(C.Orange, C.Mint, C.Sage, C.Purple)
     val fanRotations = listOf(-20f, -10f, 4f, 14f)
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        fanColors.forEachIndexed { i, c ->
-            val (format, value) = fanCodes[i]
-            val bmp = remember(format, value) { Codes.bitmap(value, format, if (format.is2D) 220 else 320, if (format.is2D) 220 else 110) }
-            Box(
-                Modifier
-                    .size(200.dp, 260.dp)
-                    .rotate(fanRotations[i])
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(c)
-                    .padding(18.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
+        val scale = minOf(maxWidth / 270.dp, maxHeight / 280.dp, 1f).coerceAtLeast(0.45f)
+        Box(
+            Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            fanColors.forEachIndexed { i, c ->
+                val (format, value) = fanCodes[i]
+                val bmp = remember(format, value) { Codes.bitmap(value, format, if (format.is2D) 220 else 320, if (format.is2D) 220 else 110) }
                 Box(
                     Modifier
-                        .fillMaxWidth()
-                        .height(96.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White)
-                        .padding(8.dp),
+                        .size(200.dp, 260.dp)
+                        .rotate(fanRotations[i])
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(c)
+                        .padding(18.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (bmp != null) Image(
-                        bmp.asImageBitmap(),
-                        "Code",
-                        Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
-                        filterQuality = FilterQuality.None,
-                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(96.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White)
+                            .padding(8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (bmp != null) Image(
+                            bmp.asImageBitmap(),
+                            "Code",
+                            Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit,
+                            filterQuality = FilterQuality.None,
+                        )
+                    }
                 }
             }
+            Box(Modifier.size(150.dp, 100.dp).rotate(14f).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.35f)))
         }
-        Box(Modifier.size(150.dp, 100.dp).rotate(14f).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.35f)))
     }
 }
 
 @Composable
 fun WelcomeScreen(onNext: () -> Unit) {
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(40.dp)
-            Spacer(Modifier.width(12.dp))
-            Text("Cardamom", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 20.dp)) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val fanHeight = (maxHeight * 0.46f).coerceIn(160.dp, 300.dp)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(40.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Cardamom", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(28.dp))
+                Text(
+                    buildAnnotatedString {
+                        append("Keep your\nloyalty ")
+                        withStyle(SpanStyle(background = C.Yellow, color = C.Ink)) { append(" safe ") }
+                    },
+                    fontSize = 46.sp, lineHeight = 49.sp, fontWeight = FontWeight.SemiBold,
+                )
+                Text("Every store card and code in one place, private on your phone.", color = C.Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 14.dp))
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.fillMaxWidth().height(fanHeight)) { CardFan() }
+            }
         }
-        Spacer(Modifier.height(36.dp))
-        Text(
-            buildAnnotatedString {
-                append("Keep your\nloyalty ")
-                withStyle(SpanStyle(background = C.Yellow, color = C.Ink)) { append(" safe ") }
-            },
-            fontSize = 46.sp, lineHeight = 49.sp, fontWeight = FontWeight.SemiBold,
-        )
-        Text("Every store card and code in one place, private on your phone.", color = C.Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 14.dp))
-        Box(Modifier.weight(1f).fillMaxWidth()) { CardFan() }
-        Dots(0, total = 6)
-        Spacer(Modifier.height(20.dp))
-        PrimaryButton("Next", onNext)
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Dots(0, total = 6)
+            Spacer(Modifier.height(18.dp))
+            PrimaryButton("Next", onNext)
+        }
     }
 }
 
@@ -123,29 +142,33 @@ private fun Bullet(t: String) {
 
 @Composable
 fun ScanIntroScreen(onBack: () -> Unit, onNext: () -> Unit) {
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 24.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 20.dp)) {
         TopBar("", onBack)
-        Text("Scan it once,\nuse it anywhere", fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-        Box(Modifier.fillMaxWidth().height(230.dp).padding(top = 20.dp), contentAlignment = Alignment.Center) {
-            Corners(Modifier.fillMaxSize())
-            Column(
-                Modifier.rotate(-5f).size(220.dp, 130.dp).clip(RoundedCornerShape(24.dp)).background(C.Orange).padding(16.dp),
-            ) {
-                Text("Bloom & Ember", color = C.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(10.dp))
-                Box(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.85f)).padding(6.dp), contentAlignment = Alignment.Center) {
-                     val bmp = remember { Codes.bitmap("BLOOM482910", CodeFormat.CODE128, 400, 120) }
-                     if (bmp != null) Image(bmp.asImageBitmap(), "Code", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.None)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Text("Scan it once,\nuse it anywhere", fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            Box(Modifier.fillMaxWidth().height(216.dp).padding(top = 16.dp).clipToBounds(), contentAlignment = Alignment.Center) {
+                Corners(Modifier.fillMaxSize())
+                Column(
+                    Modifier.rotate(-5f).size(220.dp, 130.dp).clip(RoundedCornerShape(24.dp)).background(C.Orange).padding(16.dp),
+                ) {
+                    Text("Bloom & Ember", color = C.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.85f)).padding(6.dp), contentAlignment = Alignment.Center) {
+                        val bmp = remember { Codes.bitmap("BLOOM482910", CodeFormat.CODE128, 400, 120) }
+                        if (bmp != null) Image(bmp.asImageBitmap(), "Code", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.None)
+                    }
                 }
             }
+            Bullet("Point your camera at any barcode or QR")
+            Bullet("Or pick a photo, or type the number")
+            Bullet("Cards stay only on your phone")
+            Spacer(Modifier.height(12.dp))
         }
-        Bullet("Point your camera at any barcode or QR")
-        Bullet("Or pick a photo, or type the number")
-        Bullet("Cards stay only on your phone")
-        Spacer(Modifier.weight(1f))
-        Dots(1, total = 6)
-        Spacer(Modifier.height(20.dp))
-        PrimaryButton("Next", onNext)
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Dots(1, total = 6)
+            Spacer(Modifier.height(18.dp))
+            PrimaryButton("Next", onNext)
+        }
     }
 }
 
@@ -174,7 +197,7 @@ fun UsernameScreen(vm: AppViewModel, onBack: () -> Unit, onDone: () -> Unit) {
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-        val minH = maxHeight - 48.dp
+        val minH = (maxHeight - 48.dp).coerceAtLeast(0.dp)
         Column(
             Modifier
                 .fillMaxSize()
@@ -277,154 +300,161 @@ fun ModelDownloadScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 12.dp)
     ) {
         TopBar("", onBack)
-        Text(
-            "Multilingual on-device\nAI recognition",
-            fontSize = 30.sp,
-            lineHeight = 34.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Text(
-            "Transcribe cards, IDs & documents locally. Nothing ever touches a cloud server.",
-            color = C.Muted,
-            fontSize = 14.sp,
-            lineHeight = 19.sp,
-            modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
-        )
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text(
+                "Multilingual on-device\nAI recognition",
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Text(
+                "Transcribe cards, IDs & documents locally. Nothing ever touches a cloud server.",
+                color = C.Muted,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
+            )
 
-        Group {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Yellow.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.Lock, contentDescription = null, tint = C.Accent, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("100% Offline & Private", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Runs on your phone. Zero external servers or tracking.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
-                }
-            }
-            Sep()
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Orange.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.Language, contentDescription = null, tint = C.Orange, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Multilingual & Multi-Script", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Supports Latin, Devanagari, and international scripts.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
-                }
-            }
-            Sep()
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Mint.copy(alpha = 0.20f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = if (LocalCardamomPalette.current.isDark) C.Mint else Color(0xFF1E7E45), modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Dynamic Field Extraction", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Auto-detects cardholders, institutions, dates, IDs, and attributes.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
-                }
-            }
-            Sep()
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Purple.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.Storage, contentDescription = null, tint = C.Purple, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Instant & Switchable", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Built-in ML Kit works immediately; optional PaddleOCR in Settings.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        Group {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text(
-                    text = "OCR ENGINE",
-                    color = C.Accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp,
-                )
-                Spacer(Modifier.height(6.dp))
+            Group {
                 Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "Google ML Kit",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp,
-                            color = C.Cream,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Default engine · On-device recognition",
-                            color = C.Muted,
-                            fontSize = 13.sp,
-                        )
-                    }
-                    val readyTint = if (LocalCardamomPalette.current.isDark) C.Mint else Color(0xFF1E7E45)
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(C.Mint.copy(alpha = 0.22f))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Box(
+                        Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Yellow.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = readyTint, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "Ready",
-                            color = readyTint,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = C.Accent, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("100% Offline & Private", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text("Runs on your phone. Zero external servers or tracking.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
+                    }
+                }
+                Sep()
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Orange.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Default.Language, contentDescription = null, tint = C.Orange, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Multilingual & Multi-Script", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text("Supports Latin, Devanagari, and international scripts.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
+                    }
+                }
+                Sep()
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Mint.copy(alpha = 0.20f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = if (LocalCardamomPalette.current.isDark) C.Mint else Color(0xFF1E7E45), modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Dynamic Field Extraction", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text("Auto-detects cardholders, institutions, dates, IDs, and attributes.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
+                    }
+                }
+                Sep()
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(C.Purple.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Default.Storage, contentDescription = null, tint = C.Purple, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Instant & Switchable", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text("Built-in ML Kit works immediately; optional PaddleOCR in Settings.", color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
                     }
                 }
             }
+
+            Spacer(Modifier.height(16.dp))
+
+            Group {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text(
+                        text = "OCR ENGINE",
+                        color = C.Accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Google ML Kit",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp,
+                                color = C.Cream,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Default engine · On-device recognition",
+                                color = C.Muted,
+                                fontSize = 13.sp,
+                            )
+                        }
+                        val readyTint = if (LocalCardamomPalette.current.isDark) C.Mint else Color(0xFF1E7E45)
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(C.Mint.copy(alpha = 0.22f))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = readyTint, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Ready",
+                                color = readyTint,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
         }
 
-        Spacer(Modifier.height(24.dp))
-        Dots(3, total = 6)
-        Spacer(Modifier.height(18.dp))
-
-        PrimaryButton("Continue", onClick = onNext)
-        Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Dots(3, total = 6)
+            Spacer(Modifier.height(16.dp))
+            PrimaryButton("Continue", onClick = onNext)
+        }
     }
 }
 
@@ -440,9 +470,13 @@ fun SetupCompleteScreen(
             .background(C.Bg)
             .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
             Spacer(Modifier.height(8.dp))
 
             // Verified checkmark badge
@@ -507,11 +541,15 @@ fun SetupCompleteScreen(
                     lineHeight = 18.sp,
                 )
             }
+
+            Spacer(Modifier.height(12.dp))
         }
 
         // Action Buttons & Dots (Positioned above system navigation bar)
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Dots(active = 5, total = 6)
@@ -556,18 +594,28 @@ fun UnlockScreen(vm: AppViewModel) {
         // choose to continue without a lock (e.g. no PIN/biometric enrolled),
         // which is a conscious downgrade, not an automatic bypass.
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 24.dp)) {
-            Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                AppIcon(80.dp)
-                Text(
-                    text = "No screen lock set up",
-                    fontSize = 28.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 24.dp),
-                )
-                Text(
-                    "Cardamom lock is on, but this device has no PIN, password or biometrics enrolled. Set one up in Android Settings, or continue without the app lock.",
-                    color = C.Muted, fontSize = 16.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val minH = maxHeight
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .defaultMinSize(minHeight = minH),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    AppIcon(80.dp)
+                    Text(
+                        text = "No screen lock set up",
+                        fontSize = 28.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
+                    Text(
+                        "Cardamom lock is on, but this device has no PIN, password or biometrics enrolled. Set one up in Android Settings, or continue without the app lock.",
+                        color = C.Muted, fontSize = 16.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 16.dp),
+                    )
+                }
             }
             PrimaryButton("Continue without app lock", { vm.locked = false })
             Spacer(Modifier.height(10.dp))
@@ -577,30 +625,40 @@ fun UnlockScreen(vm: AppViewModel) {
     }
 
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 24.dp)) {
-        Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            AppIcon(80.dp)
-            Text(
-                text = if (vm.userName.isNotBlank()) "Welcome back, ${vm.userName}" else "Welcome back",
-                fontSize = 32.sp,
-                lineHeight = 38.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 24.dp),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                "Unlock to see your cards",
-                color = C.Muted,
-                fontSize = 17.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            Spacer(Modifier.height(56.dp))
-            Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { go(false) }.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                FingerprintIcon()
-                Spacer(Modifier.height(12.dp))
-                Text("Unlock with fingerprint", fontSize = 17.sp, maxLines = 1, textAlign = TextAlign.Center)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val minH = maxHeight
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .defaultMinSize(minHeight = minH),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                AppIcon(80.dp)
+                Text(
+                    text = if (vm.userName.isNotBlank()) "Welcome back, ${vm.userName}" else "Welcome back",
+                    fontSize = 32.sp,
+                    lineHeight = 38.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 24.dp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "Unlock to see your cards",
+                    color = C.Muted,
+                    fontSize = 17.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                Spacer(Modifier.height(40.dp))
+                Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { go(false) }.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    FingerprintIcon()
+                    Spacer(Modifier.height(12.dp))
+                    Text("Unlock with fingerprint", fontSize = 17.sp, maxLines = 1, textAlign = TextAlign.Center)
+                }
             }
         }
         SecondaryButton("Use PIN instead", onClick = { go(true) })

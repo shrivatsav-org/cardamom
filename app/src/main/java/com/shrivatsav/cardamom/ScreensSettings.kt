@@ -62,7 +62,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).systemBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
         TopBar("Settings", onBack)
         Row(
             Modifier.fillMaxWidth().padding(top = 12.dp).surfaceCard(RoundedCornerShape(24.dp))
@@ -524,10 +524,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
             subtitle = "Zero tracking. Local encryption. Your data stays on your phone.",
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = "Cardamom is designed from the ground up as a private, offline-first digital wallet and document organizer.\n\n" +
@@ -558,10 +555,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
             subtitle = "Open source, personal wallet software.",
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = "Welcome to Cardamom. By using this application, you agree to the following terms:\n\n" +
@@ -698,24 +692,26 @@ fun BackupScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
         TopBar("Backup", onBack)
-        Column(Modifier.fillMaxWidth().padding(top = 14.dp).surfaceCard(RoundedCornerShape(28.dp)).padding(24.dp)) {
-            val cardLabel = if (cards.size == 1) "card" else "cards"
-            val docLabel = if (documents.size == 1) "document" else "documents"
-            Text("${cards.size} $cardLabel · ${documents.size} $docLabel", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(4.dp))
-            Text("Stored on this phone", color = C.Muted, fontSize = 15.sp)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().padding(top = 14.dp).surfaceCard(RoundedCornerShape(28.dp)).padding(24.dp)) {
+                val cardLabel = if (cards.size == 1) "card" else "cards"
+                val docLabel = if (documents.size == 1) "document" else "documents"
+                Text("${cards.size} $cardLabel · ${documents.size} $docLabel", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text("Stored on this phone", color = C.Muted, fontSize = 15.sp)
+                Text(
+                    "Last backup: " + if (vm.lastBackup == 0L) "never" else DateFormat.getDateInstance().format(Date(vm.lastBackup)),
+                    color = C.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp),
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            ToggleRow("Protect with a password", "Encrypts the file", protect) { protect = it }
             Text(
-                "Last backup: " + if (vm.lastBackup == 0L) "never" else DateFormat.getDateInstance().format(Date(vm.lastBackup)),
-                color = C.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp),
+                "Backups include card and document details, attributes, card photos, logos, and document page images. Original attached files (such as raw PDFs) stay on this phone. Nothing leaves your phone unless you send it.",
+                color = C.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp, bottom = 16.dp),
             )
         }
-        Spacer(Modifier.height(14.dp))
-        ToggleRow("Protect with a password", "Encrypts the file", protect) { protect = it }
-        Text(
-            "Backups include card and document details, attributes, card photos, logos, and document page images. Original attached files (such as raw PDFs) stay on this phone. Nothing leaves your phone unless you send it.",
-            color = C.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp),
-        )
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(8.dp))
         PrimaryButton("Export backup file", {
             if (protect) {
                 password = ""

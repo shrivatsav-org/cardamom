@@ -147,28 +147,24 @@ fun AppRoot(vm: AppViewModel) {
                     ) + fadeOut(tween(140))
                 },
             ) {
-                composable("w1") { WelcomeScreen(onNext = { nav.navigate("w2") }) }
-                composable("w2") { ScanIntroScreen(onBack = { nav.popBackStack() }, onNext = { nav.navigate("w3") }) }
+                composable("w1") { WelcomeScreen(onNext = { nav.navigate("w2") { launchSingleTop = true } }) }
+                composable("w2") { ScanIntroScreen(onBack = { nav.popBackStack() }, onNext = { nav.navigate("w3") { launchSingleTop = true } }) }
                 composable("w3") {
                     UsernameScreen(vm, onBack = { nav.popBackStack() }, onDone = {
-                        nav.navigate("w4")
+                        nav.navigate("w4") { launchSingleTop = true }
                     })
                 }
                 composable("w4") {
                     ModelDownloadScreen(vm, onBack = { nav.popBackStack() }, onNext = {
-                        nav.navigate("w6")
+                        nav.navigate("w6") { launchSingleTop = true }
                     })
                 }
                 // Screen N-1: Networking Screen
                 composable("w6") {
                     DeveloperSupportScreen(
                         vm = vm,
-                        onBack = {
-                            nav.navigate("w4") {
-                                popUpTo("w4") { inclusive = false }
-                            }
-                        },
-                        onNext = { nav.navigate("w7") },
+                        onBack = { nav.popBackStack() },
+                        onNext = { nav.navigate("w7") { launchSingleTop = true } },
                     )
                 }
                 // Screen N: Setup Complete Screen

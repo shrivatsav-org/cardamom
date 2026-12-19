@@ -106,9 +106,7 @@ fun DonationModal(
         subtitle = "100% free, offline & open source. Donations help support ongoing development!",
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             val cardBg = if (LocalCardamomPalette.current.isDark) Color(0xFF262626) else Color(0xFFF6F3EB)
             // Ko-fi Card
@@ -393,11 +391,15 @@ fun OnboardingDeveloperSupportScreen(
             .background(C.Bg)
             .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            TopBar("", onBack)
+        TopBar("", onBack)
 
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
             Spacer(Modifier.height(4.dp))
 
             Text(
@@ -484,7 +486,10 @@ fun OnboardingDeveloperSupportScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Icon(
                         imageVector = Icons.Default.Favorite,
                         contentDescription = null,
@@ -505,15 +510,19 @@ fun OnboardingDeveloperSupportScreen(
                     fontWeight = FontWeight.Bold,
                 )
             }
+
+            Spacer(Modifier.height(12.dp))
         }
 
-        // Bottom Navigation (Cleanly positioned above the system navigation bar)
+        // Bottom Navigation (Always visible & pinned above the system navigation bar)
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Dots(active = 4, total = 6)
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
             PrimaryButton("Continue", onClick = onNext)
         }
     }

@@ -72,7 +72,7 @@ fun EditScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onSaved: (Strin
     var newFieldLabel by remember { mutableStateOf("") }
     var newFieldValue by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).systemBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
         TopBar(
             title = if (id == "new") "New card" else "Edit card",
             onBack = onBack,
@@ -302,7 +302,7 @@ fun DetailScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () ->
     }
     val hasPhotoOrFile = (frontBmp != null) || (backBmp != null) || (displayCard.originalPath != null)
 
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).systemBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
         TopBar("Card", onBack, trailing = {
             StarButton(
                 pinned = (vm.pinnedCardId == displayCard.id) || displayCard.isPinned,
@@ -666,7 +666,7 @@ fun ShareScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val hasCode = card.code.isNotBlank()
     val hasPhotos = (card.frontImagePath?.let { File(it).exists() } == true) ||
             (card.backImagePath?.let { File(it).exists() } == true)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).systemBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Share", fontSize = 36.sp, fontWeight = FontWeight.Bold)
             CircleIcon(Icons.Default.Close, "Close", onBack)

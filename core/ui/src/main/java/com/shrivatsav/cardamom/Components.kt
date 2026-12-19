@@ -90,7 +90,7 @@ fun AppButton(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .defaultMinSize(minHeight = 56.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(
                 if (outlinedInLight && !LocalCardamomPalette.current.isDark) {
@@ -100,7 +100,7 @@ fun AppButton(
         enabled = enabled,
         interactionSource = interactionSource,
         shape = shape,
-        contentPadding = PaddingValues(horizontal = 14.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = container, contentColor = content,
             disabledContainerColor = C.Surface, disabledContentColor = C.Muted,
@@ -396,10 +396,16 @@ fun Sep() = Box(Modifier.fillMaxWidth().height(1.dp).background(C.Outline))
 fun Row2(label: String, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 60.dp).padding(horizontal = 20.dp),
+            .heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, fontSize = 17.sp, maxLines = 1)
+        Text(
+            label,
+            fontSize = 17.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).padding(end = 12.dp),
+        )
         trailing()
     }
 }
@@ -420,7 +426,7 @@ fun SettingLinkRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(3.dp))
             Text(
                 subtitle,

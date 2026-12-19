@@ -145,7 +145,7 @@ private fun WalletEmptyState(
     onAction: (() -> Unit)? = null,
 ) {
     Column(
-        Modifier.fillMaxSize().padding(bottom = 120.dp, start = 24.dp, end = 24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 120.dp, start = 24.dp, end = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -1137,7 +1137,7 @@ fun ScanScreen(
                 }
             } else {
                 Column(
-                    Modifier.fillMaxSize().padding(24.dp),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -1405,7 +1405,7 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
     }
     var showBackThumb by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).systemBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
         TopBar("Review card", onBack)
         Spacer(Modifier.height(10.dp))
 

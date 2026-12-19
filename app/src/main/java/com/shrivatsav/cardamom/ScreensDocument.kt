@@ -296,6 +296,7 @@ fun DocumentScanScreen(
         Modifier
             .fillMaxSize()
             .systemBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
         TopBar("Add document", onBack)
@@ -484,9 +485,9 @@ fun DocumentUploadScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .systemBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
         TopBar("New document", onBack)
@@ -812,9 +813,9 @@ fun DocumentDetailScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .systemBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
         TopBar(
@@ -1143,9 +1144,9 @@ fun DocumentEditScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .systemBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
         TopBar("Edit document", onBack)

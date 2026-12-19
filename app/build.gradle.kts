@@ -131,8 +131,8 @@ android {
     applicationId = "com.shrivatsav.cardamom"
     minSdk = 30
     targetSdk = 37
-    versionCode = 21
-    versionName = "1.0.18"
+    versionCode = 22
+    versionName = "1.0.19"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   // APK ABI splits (plus a universal APK). AGP does not allow building ABI splits and

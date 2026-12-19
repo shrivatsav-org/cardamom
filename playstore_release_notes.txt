@@ -1,7 +1,7 @@
-Cardamom v1.0.18: Redesigned scanner and true edge-to-edge UI
+Cardamom v1.0.19: Responsive screens and full-image backups
 
-- Redesigned card and document scanner with animated frame guides
-- Added quick portrait and landscape toggle pills in the scanner
-- Enabled true edge-to-edge system bars and modals across all screens
-- Improved keyboard spacing when editing cards, documents, and backups
-- Refined snackbar layout with a sleeker pill and quick dismiss button
+- Fixed the developer and onboarding buttons sitting below smaller screens
+- Made onboarding, backup, and selection sheets scrollable and responsive
+- Included card photos, logos, and document images in encrypted backups
+- Fixed backup restore pin conflicts, item ordering, and preview fallbacks
+- Added a password visibility toggle when locking or restoring backups

@@ -93,26 +93,19 @@ jobs:
       - name: Configure Keystore from Secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error ::KEYSTORE_BASE64 secret is required for release signing."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > app/cardamom-release.jks
+
+      - name: Build Artifacts via Build Script
+        env:
+          KEYSTORE_FILE: cardamom-release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > app/cardamom-release.jks
-            cat <<EOF > app/keystore.properties
-          storeFile=cardamom-release.jks
-          storePassword=${KEYSTORE_PASSWORD:-}
-          keyAlias=${KEY_ALIAS:-cardamom}
-          keyPassword=${KEY_PASSWORD:-}
-          EOF
-            echo "Keystore successfully configured from GitHub Secrets."
-          elif [ -f "app/keystore.properties" ]; then
-            echo "Using existing repository keystore.properties."
-          else
-            echo "::warning ::No KEYSTORE_BASE64 secret provided. Builds may fail if release signing is enforced."
-          fi
-
-      - name: Build Artifacts via Build Script
         run: |
           ./build_artifacts.sh release --bump none --skip-tests
 

@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -513,10 +514,9 @@ fun BusyOverlay(text: String) {
 }
 
 /**
- * App-themed Snackbar host matching Cardamom UI: Surface card (20dp radius,
- * outline border), Cream message text, Yellow action — instead of the
- * default grey Material pill. Slide+fade entrance comes from SnackbarHost's
- * built-in transitions.
+ * App-themed Snackbar host matching Cardamom UI: flat Surface pill (28dp radius,
+ * matching primary action buttons), Cream message text, Yellow action pill,
+ * and a quick dismiss icon button.
  */
 @Composable
 fun CardamomSnackbarHost(
@@ -529,11 +529,11 @@ fun CardamomSnackbarHost(
         snackbar = { data ->
             Row(
                 modifier = Modifier
-                    .shadow(12.dp, RoundedCornerShape(20.dp))
-                    .clip(RoundedCornerShape(20.dp))
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 56.dp)
+                    .clip(RoundedCornerShape(28.dp))
                     .background(C.Surface)
-                    .border(1.dp, C.Outline.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(start = 20.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -545,10 +545,10 @@ fun CardamomSnackbarHost(
                 )
                 val actionLabel = data.visuals.actionLabel
                 if (actionLabel != null) {
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(10.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(C.Yellow)
                             .clickable { data.performAction() }
                             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -562,6 +562,21 @@ fun CardamomSnackbarHost(
                             maxLines = 1,
                         )
                     }
+                }
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable { data.dismiss() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Dismiss",
+                        tint = C.Muted,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         },

@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -24,13 +25,20 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.core.Camera
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,13 +60,14 @@ import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.FlashOff
-import androidx.compose.material.icons.filled.CropPortrait
-import androidx.compose.material.icons.filled.CropLandscape
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -74,6 +83,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -226,7 +236,8 @@ fun WalletScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Wallet", fontSize = 36.sp, fontWeight = FontWeight.Bold)
                 UserAvatar(
@@ -336,7 +347,7 @@ fun WalletScreen(
                         onAction = { q = "" },
                     )
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 112.dp + navBarBottom), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (pinnedCard != null && (q.isBlank() || pinnedCard.name.contains(q, true) || pinnedCard.category.contains(q, true) || pinnedCard.issuer.contains(q, true))) {
                             item(key = "pinned_${pinnedCard.id}") {
                                 Column(modifier = Modifier.fillMaxWidth().animateItem().padding(bottom = 2.dp)) {
@@ -395,7 +406,7 @@ fun WalletScreen(
                         onAction = { q = "" },
                     )
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 112.dp + navBarBottom), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (pinnedDoc != null && (q.isBlank() || pinnedDoc.title.contains(q, true) || pinnedDoc.docType.contains(q, true) || pinnedDoc.issuer.contains(q, true))) {
                             item(key = "pinned_doc_${pinnedDoc.id}") {
                                 Column(modifier = Modifier.fillMaxWidth().animateItem().padding(bottom = 2.dp)) {
@@ -446,6 +457,7 @@ fun WalletScreen(
                         listOf(Color.Transparent, C.Bg.copy(alpha = 0.92f), C.Bg)
                     )
                 )
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 20.dp),
         ) {
             PrimaryButton(
@@ -493,7 +505,8 @@ fun WalletScreen(
                     cardToDelete = null
                     vm.delete(id)
                     snackbarScope.launch {
-                        val res = snackbarHostState.showSnackbar("Card deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val res = snackbarHostState.showSnackbar("Card deleted", actionLabel = "Undo", duration = SnackbarDuration.Short)
                         if (res == SnackbarResult.ActionPerformed) vm.undoDeleteCard()
                     }
                 },
@@ -544,7 +557,8 @@ fun WalletScreen(
                     docToDelete = null
                     vm.deleteDoc(id)
                     snackbarScope.launch {
-                        val res = snackbarHostState.showSnackbar("Document deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val res = snackbarHostState.showSnackbar("Document deleted", actionLabel = "Undo", duration = SnackbarDuration.Short)
                         if (res == SnackbarResult.ActionPerformed) vm.undoDeleteDoc()
                     }
                 },
@@ -554,7 +568,7 @@ fun WalletScreen(
 
         CardamomSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp, start = 16.dp, end = 16.dp)
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp, start = 24.dp, end = 24.dp)
         )
     }
 }
@@ -567,45 +581,117 @@ fun CameraPreview(
     onPreviewViewReady: (PreviewView) -> Unit,
     onBarcodeDetected: ((String, Int) -> Unit)? = null,
     onCameraReady: ((Camera) -> Unit)? = null,
+    enableBarcodeAnalysis: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
     val owner = ctx.findActivity() as LifecycleOwner
-    val previewView = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
+    val previewView = remember {
+        PreviewView(ctx).apply {
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+        }
+    }
     LaunchedEffect(previewView) { onPreviewViewReady(previewView) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(enableBarcodeAnalysis) {
         val future = ProcessCameraProvider.getInstance(ctx)
         val executor = Executors.newSingleThreadExecutor()
-        val scanner = BarcodeScanning.getClient()
+        val scanner = if (enableBarcodeAnalysis) BarcodeScanning.getClient() else null
         var provider: ProcessCameraProvider? = null
         future.addListener({
             val p = future.get()
             provider = p
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-            val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-            analysis.setAnalyzer(executor) { proxy ->
-                val media = proxy.image
-                if (media == null) { proxy.close(); return@setAnalyzer }
-                val input = InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
-                scanner.process(input)
-                    .addOnSuccessListener { codes ->
-                        val hit = codes.firstOrNull { !it.rawValue.isNullOrEmpty() }
-                        if (hit != null) onBarcodeDetected?.invoke(hit.rawValue!!, hit.format)
-                    }
-                    .addOnCompleteListener { proxy.close() }
-            }
             p.unbindAll()
-            val camera = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            val camera = if (enableBarcodeAnalysis && scanner != null) {
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                analysis.setAnalyzer(executor) { proxy ->
+                    val media = proxy.image
+                    if (media == null) {
+                        proxy.close()
+                        return@setAnalyzer
+                    }
+                    val input = InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
+                    scanner.process(input)
+                        .addOnSuccessListener { codes ->
+                            val hit = codes.firstOrNull { !it.rawValue.isNullOrEmpty() }
+                            if (hit != null) onBarcodeDetected?.invoke(hit.rawValue!!, hit.format)
+                        }
+                        .addOnCompleteListener { proxy.close() }
+                }
+                p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            } else {
+                p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+            }
             onCameraReady?.invoke(camera)
         }, ContextCompat.getMainExecutor(ctx))
         onDispose {
             provider?.unbindAll()
             executor.shutdown()
-            scanner.close()
+            scanner?.close()
         }
     }
     AndroidView(factory = { previewView }, modifier = modifier)
+}
+
+private data class ScannerFrameRect(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+    val containerWidth: Float,
+    val containerHeight: Float,
+) {
+    val leftFrac: Float get() = if (containerWidth > 0f) left / containerWidth else 0f
+    val topFrac: Float get() = if (containerHeight > 0f) top / containerHeight else 0f
+    val widthFrac: Float get() = if (containerWidth > 0f) width / containerWidth else 1f
+    val heightFrac: Float get() = if (containerHeight > 0f) height / containerHeight else 1f
+}
+
+private fun computeScannerFrameRect(
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    density: Float,
+    isDocument: Boolean,
+    isLandscape: Boolean,
+): ScannerFrameRect {
+    if (containerWidthPx <= 0f || containerHeightPx <= 0f) {
+        return ScannerFrameRect(0f, 0f, 0f, 0f, 1f, 1f)
+    }
+    val sidePad = 24f * density
+    val topPad = 22f * density
+    val bottomLabelReserve = 46f * density
+    val availW = (containerWidthPx - 2f * sidePad).coerceAtLeast(10f)
+    val availH = (containerHeightPx - topPad - bottomLabelReserve).coerceAtLeast(10f)
+
+    val targetAspect = if (isDocument) {
+        if (isLandscape) 1.35f else (1f / 1.35f)
+    } else {
+        if (isLandscape) 1.586f else (1f / 1.586f)
+    }
+
+    val frameW: Float
+    val frameH: Float
+    if (availW / availH > targetAspect) {
+        frameH = availH
+        frameW = frameH * targetAspect
+    } else {
+        frameW = availW
+        frameH = frameW / targetAspect
+    }
+    val left = (containerWidthPx - frameW) / 2f
+    val top = topPad + (availH - frameH) / 2f
+    return ScannerFrameRect(
+        left = left,
+        top = top,
+        width = frameW,
+        height = frameH,
+        containerWidth = containerWidthPx,
+        containerHeight = containerHeightPx,
+    )
 }
 
 @Composable
@@ -617,87 +703,246 @@ fun CardFrameOverlay(
     isLandscapeDoc: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
-        val cardWidth = if (isDocument) {
-            if (isLandscapeDoc) maxWidth * 0.90f else maxWidth * 0.85f
-        } else if (isPortraitCard) {
-            maxHeight * 0.60f / 1.586f
-        } else {
-            maxWidth * 0.90f
-        }
-        val cardHeight = if (isDocument) {
-            if (isLandscapeDoc) cardWidth / 1.35f else cardWidth * 1.35f
-        } else if (isPortraitCard) {
-            maxHeight * 0.60f
-        } else {
-            cardWidth / 1.586f
-        }
-        val isDetected = !isDocument && liveCode != null
-        val borderColor = if (isDetected) Color(0xFFA8D8B4) else Color.White
-        val bracketDefaultColor = C.Yellow
+    val density = LocalDensity.current
+    val isLandscape = if (isDocument) isLandscapeDoc else !isPortraitCard
+    val isDetected = !isDocument && liveCode != null
+    val bracketColor = if (isDetected) C.Mint else Color.White
+
+    BoxWithConstraints(modifier = modifier) {
+        val targetRect = computeScannerFrameRect(
+            containerWidthPx = constraints.maxWidth.toFloat(),
+            containerHeightPx = constraints.maxHeight.toFloat(),
+            density = density.density,
+            isDocument = isDocument,
+            isLandscape = isLandscape,
+        )
+        val animLeft by animateFloatAsState(
+            targetValue = targetRect.left,
+            animationSpec = tween(200, easing = FastOutSlowInEasing),
+            label = "frameLeft",
+        )
+        val animTop by animateFloatAsState(
+            targetValue = targetRect.top,
+            animationSpec = tween(200, easing = FastOutSlowInEasing),
+            label = "frameTop",
+        )
+        val animWidth by animateFloatAsState(
+            targetValue = targetRect.width,
+            animationSpec = tween(200, easing = FastOutSlowInEasing),
+            label = "frameWidth",
+        )
+        val animHeight by animateFloatAsState(
+            targetValue = targetRect.height,
+            animationSpec = tween(200, easing = FastOutSlowInEasing),
+            label = "frameHeight",
+        )
 
         Canvas(Modifier.fillMaxSize()) {
-            val cw = cardWidth.toPx()
-            val ch = cardHeight.toPx()
-            val left = (size.width - cw) / 2f
-            val top = (size.height - ch) / 2f
+            val left = animLeft
+            val top = animTop
+            val cw = animWidth
+            val ch = animHeight
+            val right = left + cw
+            val bottom = top + ch
+            val cornerR = minOf(14.dp.toPx(), minOf(cw, ch) * 0.14f)
+            val armLen = minOf(20.dp.toPx(), minOf(cw, ch) * 0.20f)
 
-            val cardRect = Rect(left, top, left + cw, top + ch)
+            val frameRect = Rect(left, top, right, bottom)
             val fullRect = Rect(0f, 0f, size.width, size.height)
-            val path = Path().apply {
+            val scrimPath = Path().apply {
                 addRect(fullRect)
-                addRoundRect(RoundRect(cardRect, CornerRadius(24f, 24f)))
+                addRoundRect(RoundRect(frameRect, CornerRadius(cornerR, cornerR)))
                 fillType = PathFillType.EvenOdd
             }
-            drawPath(path, Color.Black.copy(alpha = 0.55f))
+            drawPath(scrimPath, Color.Black.copy(alpha = 0.36f))
 
-            drawRoundRect(
-                color = borderColor,
-                topLeft = Offset(left, top),
-                size = Size(cw, ch),
-                cornerRadius = CornerRadius(24f, 24f),
-                style = Stroke(width = if (isDetected) 6f else 4f),
+            val bracketStroke = Stroke(
+                width = 3.5.dp.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
             )
 
-            if (isDocument) {
-                val bracketLen = 32f
-                val bracketW = 7f
-                // Top-Left corner
-                drawLine(bracketDefaultColor, Offset(left, top + 16f), Offset(left, top + 16f + bracketLen), bracketW, StrokeCap.Round)
-                drawLine(bracketDefaultColor, Offset(left + 16f, top), Offset(left + 16f + bracketLen, top), bracketW, StrokeCap.Round)
-                // Top-Right corner
-                drawLine(bracketDefaultColor, Offset(left + cw, top + 16f), Offset(left + cw, top + 16f + bracketLen), bracketW, StrokeCap.Round)
-                drawLine(bracketDefaultColor, Offset(left + cw - 16f, top), Offset(left + cw - 16f - bracketLen, top), bracketW, StrokeCap.Round)
-                // Bottom-Left corner
-                drawLine(bracketDefaultColor, Offset(left, top + ch - 16f), Offset(left, top + ch - 16f - bracketLen), bracketW, StrokeCap.Round)
-                drawLine(bracketDefaultColor, Offset(left + 16f, top + ch), Offset(left + 16f + bracketLen, top + ch), bracketW, StrokeCap.Round)
-                // Bottom-Right corner
-                drawLine(bracketDefaultColor, Offset(left + cw, top + ch - 16f), Offset(left + cw, top + ch - 16f - bracketLen), bracketW, StrokeCap.Round)
-                drawLine(bracketDefaultColor, Offset(left + cw - 16f, top + ch), Offset(left + cw - 16f - bracketLen, top + ch), bracketW, StrokeCap.Round)
+            // Top-Left rounded corner bracket
+            val tl = Path().apply {
+                moveTo(left, top + cornerR + armLen)
+                lineTo(left, top + cornerR)
+                quadraticTo(left, top, left + cornerR, top)
+                lineTo(left + cornerR + armLen, top)
             }
+            drawPath(tl, bracketColor, style = bracketStroke)
+
+            // Top-Right rounded corner bracket
+            val tr = Path().apply {
+                moveTo(right - cornerR - armLen, top)
+                lineTo(right - cornerR, top)
+                quadraticTo(right, top, right, top + cornerR)
+                lineTo(right, top + cornerR + armLen)
+            }
+            drawPath(tr, bracketColor, style = bracketStroke)
+
+            // Bottom-Left rounded corner bracket
+            val bl = Path().apply {
+                moveTo(left, bottom - cornerR - armLen)
+                lineTo(left, bottom - cornerR)
+                quadraticTo(left, bottom, left + cornerR, bottom)
+                lineTo(left + cornerR + armLen, bottom)
+            }
+            drawPath(bl, bracketColor, style = bracketStroke)
+
+            // Bottom-Right rounded corner bracket
+            val br = Path().apply {
+                moveTo(right - cornerR - armLen, bottom)
+                lineTo(right - cornerR, bottom)
+                quadraticTo(right, bottom, right, bottom - cornerR)
+                lineTo(right, bottom - cornerR - armLen)
+            }
+            drawPath(br, bracketColor, style = bracketStroke)
         }
 
-        Column(
+        Box(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(top = cardHeight + 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .height(46.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = if (isDocument) {
-                    if (isLandscapeDoc) "Align horizontal document inside frame" else "Align vertical document inside frame"
-                } else if (isPortraitCard) {
-                    "Align portrait ID badge inside frame"
-                } else if (isDetected) {
-                    "Barcode detected"
-                } else {
-                    "Align card inside frame"
+                text = when {
+                    isDetected -> "Barcode detected"
+                    isDocument -> "Fit the page inside the frame"
+                    step == 1 -> "Fit the front of card inside the frame"
+                    else -> "Fit the back of card inside the frame"
                 },
-                color = Color.White,
-                fontSize = 15.sp,
+                color = if (isDetected) C.Mint else Color.White.copy(alpha = 0.92f),
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
             )
         }
+    }
+}
+
+@Composable
+private fun OrientationTogglePill(
+    isPortrait: Boolean,
+    onSelectPortrait: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = LocalCardamomPalette.current.isDark
+    val activeBg = if (isDark) Color(0xFFFBF3E4) else Color(0xFF1A1917)
+    val activeTint = if (isDark) Color(0xFF161616) else Color(0xFFFBF3E4)
+    val inactiveTint = C.Muted
+
+    Row(
+        modifier = modifier
+            .surfaceCard(CircleShape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OrientationPillOption(
+            selected = isPortrait,
+            isPortraitIcon = true,
+            desc = "Portrait orientation",
+            activeBg = activeBg,
+            activeTint = activeTint,
+            inactiveTint = inactiveTint,
+            onClick = { onSelectPortrait(true) },
+        )
+        OrientationPillOption(
+            selected = !isPortrait,
+            isPortraitIcon = false,
+            desc = "Landscape orientation",
+            activeBg = activeBg,
+            activeTint = activeTint,
+            inactiveTint = inactiveTint,
+            onClick = { onSelectPortrait(false) },
+        )
+    }
+}
+
+@Composable
+private fun OrientationPillOption(
+    selected: Boolean,
+    isPortraitIcon: Boolean,
+    desc: String,
+    activeBg: Color,
+    activeTint: Color,
+    inactiveTint: Color,
+    onClick: () -> Unit,
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) activeBg else Color.Transparent,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "orientBg",
+    )
+    val tint by animateColorAsState(
+        targetValue = if (selected) activeTint else inactiveTint,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "orientTint",
+    )
+    Box(
+        modifier = Modifier
+            .size(width = 48.dp, height = 34.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = desc },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(
+            modifier = if (isPortraitIcon) Modifier.size(width = 13.dp, height = 17.dp)
+            else Modifier.size(width = 17.dp, height = 13.dp)
+        ) {
+            drawRoundRect(
+                color = tint,
+                cornerRadius = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx()),
+                style = Stroke(width = 1.8.dp.toPx()),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScannerShutterButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = LocalCardamomPalette.current.isDark
+    val ringColor = if (isDark) Color(0xFFFBF3E4) else Color(0xFF1A1917)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.92f else 1f,
+        animationSpec = tween(100, easing = FastOutSlowInEasing),
+        label = "shutterScale",
+    )
+
+    Box(
+        modifier = modifier
+            .size(74.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                alpha = if (enabled) 1f else 0.45f
+            }
+            .clip(CircleShape)
+            .border(3.dp, ringColor, CircleShape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = "Capture" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(60.dp)
+                .clip(CircleShape)
+                .background(ringColor)
+        )
     }
 }
 
@@ -710,6 +955,7 @@ fun ScanScreen(
     onImported: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scanScope = rememberCoroutineScope()
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
@@ -736,79 +982,68 @@ fun ScanScreen(
     var isCapturing by remember { mutableStateOf(false) }
     var isPortraitCard by remember { mutableStateOf(false) }
     var isLandscapeDoc by remember { mutableStateOf(false) }
-    var showRotationTip by remember { mutableStateOf(true) }
     var captureFlashAlpha by remember { mutableStateOf(0f) }
     var lastCapturedPage by remember { mutableStateOf<Int?>(null) }
 
-    fun cropCardFrame(): Bitmap? {
-        val pv = previewViewRef ?: return null
-        val full = pv.bitmap ?: return null
-        val targetW: Int
-        val targetH: Int
-        if (isDocument) {
-            if (isLandscapeDoc) {
-                targetW = (full.width * 0.90f).toInt().coerceAtLeast(10)
-                targetH = (targetW / 1.35f).toInt().coerceAtLeast(10)
-            } else {
-                targetW = (full.width * 0.85f).toInt().coerceAtLeast(10)
-                targetH = (targetW * 1.35f).toInt().coerceAtLeast(10)
-            }
-        } else if (isPortraitCard) {
-            targetH = (full.height * 0.65f).toInt().coerceAtLeast(10)
-            targetW = (targetH / 1.586f).toInt().coerceAtLeast(10)
-        } else {
-            targetW = (full.width * 0.90f).toInt().coerceAtLeast(10)
-            targetH = (targetW / 1.586f).toInt().coerceAtLeast(10)
-        }
-        val left = ((full.width - targetW) / 2).coerceAtLeast(0)
-        val top = ((full.height - targetH) / 2).coerceAtLeast(0)
-        val safeW = minOf(targetW, full.width - left)
-        val safeH = minOf(targetH, full.height - top)
-        return Bitmap.createBitmap(full, left, top, safeW, safeH)
+    BackHandler(enabled = !isDocument && step == 2) {
+        step = 1
+        liveCode = null
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
+    fun cropCardFrame(): Bitmap? {
+        val pv = previewViewRef ?: return null
+        if (pv.width <= 0 || pv.height <= 0) return null
+        val full = pv.bitmap ?: return null
+        if (full.width <= 0 || full.height <= 0) return null
+        val isLandscape = if (isDocument) isLandscapeDoc else !isPortraitCard
+        val rect = computeScannerFrameRect(
+            containerWidthPx = pv.width.toFloat(),
+            containerHeightPx = pv.height.toFloat(),
+            density = density.density,
+            isDocument = isDocument,
+            isLandscape = isLandscape,
+        )
+        val left = (rect.leftFrac * full.width).toInt().coerceIn(0, full.width - 1)
+        val top = (rect.topFrac * full.height).toInt().coerceIn(0, full.height - 1)
+        val targetW = (rect.widthFrac * full.width).toInt().coerceIn(1, full.width - left)
+        val targetH = (rect.heightFrac * full.height).toInt().coerceIn(1, full.height - top)
+        return Bitmap.createBitmap(full, left, top, targetW, targetH)
+    }
+
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
+        // Top bar: Back | Title | Flashlight
         Row(
-            Modifier.fillMaxWidth().height(60.dp),
+            Modifier.fillMaxWidth().height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircleIcon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", onClick = {
-                if (step == 2) step = 1 else onBack()
+                if (!isDocument && step == 2) {
+                    step = 1
+                    liveCode = null
+                } else {
+                    onBack()
+                }
             })
-            val yellow = C.Yellow
-            val muted = C.Muted
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (isDocument) "Scan document" else "Scan card", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (isDocument) "Document" else "Card",
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = C.Cream,
+                )
                 if (!isDocument) {
                     Text(
                         text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = yellow, fontWeight = FontWeight.SemiBold)) {
+                            withStyle(SpanStyle(color = C.Accent, fontWeight = FontWeight.SemiBold)) {
                                 append(if (step == 1) "Step 1 of 2" else "Step 2 of 2")
                             }
-                            withStyle(SpanStyle(color = muted)) {
+                            withStyle(SpanStyle(color = C.Muted)) {
                                 append(if (step == 1) " · Front" else " · Back")
                             }
                         },
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                     )
-                } else {
-                    Text(if (isLandscapeDoc) "Horizontal document" else "Vertical document", color = muted, fontSize = 13.sp)
                 }
-            }
-            if (isDocument) {
-                CircleIcon(
-                    if (isLandscapeDoc) Icons.Default.CropLandscape else Icons.Default.CropPortrait,
-                    if (isLandscapeDoc) "Switch to vertical document" else "Switch to horizontal document",
-                    onClick = { isLandscapeDoc = !isLandscapeDoc }
-                )
-                Spacer(Modifier.width(8.dp))
-            } else {
-                CircleIcon(
-                    if (isPortraitCard) Icons.Default.CropPortrait else Icons.Default.CropLandscape,
-                    if (isPortraitCard) "Switch to landscape card" else "Switch to portrait ID badge",
-                    onClick = { isPortraitCard = !isPortraitCard }
-                )
-                Spacer(Modifier.width(8.dp))
             }
             CircleIcon(
                 if (torchOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
@@ -819,30 +1054,38 @@ fun ScanScreen(
                 },
             )
         }
-        // One-line dismissible rotation tip (orientation is manual).
-        if (showRotationTip) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (isDocument) "Tip: rotate phone/document to match the frame — top-right button = horizontal."
-                    else "Tip: rotate phone/card to match the frame — top-right button = portrait badge.",
-                    color = C.Muted,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    modifier = Modifier.size(32.dp).clip(CircleShape).clickable { showRotationTip = false },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.Close, "Dismiss tip", tint = C.Muted, modifier = Modifier.size(16.dp))
-                }
-            }
+
+        Spacer(Modifier.height(6.dp))
+
+        // Portrait / Landscape orientation pill
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            OrientationTogglePill(
+                isPortrait = if (isDocument) !isLandscapeDoc else isPortraitCard,
+                onSelectPortrait = { wantPortrait ->
+                    if (isDocument) {
+                        isLandscapeDoc = !wantPortrait
+                    } else {
+                        isPortraitCard = wantPortrait
+                    }
+                },
+            )
         }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF0E0E0E))) {
+
+        Spacer(Modifier.height(14.dp))
+
+        // Camera viewfinder frame — camera only renders inside this rounded frame
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .then(
+                    if (granted) {
+                        Modifier.clip(RoundedCornerShape(26.dp)).background(Color.Black)
+                    } else {
+                        Modifier.surfaceCard(RoundedCornerShape(26.dp))
+                    }
+                )
+        ) {
             if (granted) {
                 CameraPreview(
                     onPreviewViewReady = { previewViewRef = it },
@@ -851,6 +1094,7 @@ fun ScanScreen(
                         liveCode = "${CodeFormat.fromMl(format).label}: $code"
                     },
                     onCameraReady = { cameraRef = it },
+                    enableBarcodeAnalysis = !isDocument,
                     modifier = Modifier.fillMaxSize(),
                 )
                 CardFrameOverlay(
@@ -861,7 +1105,6 @@ fun ScanScreen(
                     isLandscapeDoc = isLandscapeDoc,
                     modifier = Modifier.fillMaxSize(),
                 )
-                // Camera-shutter flash on capture (fades out in ~200ms).
                 if (captureFlashAlpha > 0.01f) {
                     Box(
                         modifier = Modifier
@@ -869,224 +1112,284 @@ fun ScanScreen(
                             .background(Color.White.copy(alpha = captureFlashAlpha))
                     )
                 }
-                // "Page N captured" confirmation pill over the preview.
                 androidx.compose.animation.AnimatedVisibility(
                     visible = lastCapturedPage != null && isDocument,
-                    enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
-                    exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                    enter = fadeIn() + slideInVertically { it / 2 },
+                    exit = fadeOut() + slideOutVertically { it / 2 },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 50.dp),
                 ) {
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xFF2E7D32))
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .background(C.Mint)
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Check, contentDescription = null, tint = C.StaticInk, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            "Page ${lastCapturedPage} captured",
-                            color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            "Page $lastCapturedPage captured",
+                            color = C.StaticInk,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
             } else {
-                Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
                     Text("Camera access is needed to scan", textAlign = TextAlign.Center, fontSize = 17.sp)
                     Spacer(Modifier.height(16.dp))
                     PrimaryButton("Allow camera", { perm.launch(Manifest.permission.CAMERA) })
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        if (isDocument) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // Captured-pages filmstrip: numbered thumbnails you can delete.
-                // This replaces the old passive "N pages captured" counter box —
-                // you can SEE what was captured and remove a bad page.
-                androidx.compose.animation.AnimatedVisibility(visible = docPages.isNotEmpty()) {
-                    androidx.compose.foundation.lazy.LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
-                        modifier = Modifier.fillMaxWidth().height(72.dp),
-                    ) {
-                        itemsIndexed(docPages, key = { index, _ -> index }) { index, bmp ->
+
+        // Captured-pages thumbnail filmstrip (Document mode)
+        AnimatedVisibility(visible = isDocument && docPages.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp),
+                    modifier = Modifier.fillMaxWidth().height(78.dp),
+                ) {
+                    itemsIndexed(docPages, key = { _, bmp -> System.identityHashCode(bmp) }) { index, bmp ->
+                        Box(modifier = Modifier.size(width = 64.dp, height = 76.dp)) {
                             Box(
                                 modifier = Modifier
-                                    .size(width = 56.dp, height = 68.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(C.Surface)
-                                    .border(1.dp, C.Outline.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
+                                    .align(Alignment.BottomStart)
+                                    .size(width = 58.dp, height = 70.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(C.Surface),
                             ) {
-                                androidx.compose.foundation.Image(
+                                Image(
                                     bitmap = bmp.asImageBitmap(),
                                     contentDescription = "Captured page ${index + 1}",
-                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                                    modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop,
                                 )
-                                // Page number badge
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(4.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(C.Yellow)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        "${index + 1}",
-                                        color = Color(0xFF161616),
-                                        fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                                // Delete this page
-                                Box(
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .height(26.dp)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
+                                            )
+                                        )
+                                )
+                                Text(
+                                    text = "${index + 1}",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xCC000000))
-                                        .clickable { docPages.removeAt(index) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Default.Close, "Delete page ${index + 1}", tint = Color.White, modifier = Modifier.size(14.dp))
-                                }
+                                        .align(Alignment.BottomStart)
+                                        .padding(start = 6.dp, bottom = 4.dp),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1E1E1E))
+                                    .clickable { docPages.removeAt(index) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Delete page ${index + 1}",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(13.dp),
+                                )
                             }
                         }
                     }
                 }
+            }
+        }
 
-                // Shutter (dominant) + Done (label carries the count).
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        onClick = {
-                            isCapturing = true
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            val b = cropCardFrame()
-                            if (b != null) {
-                                docPages.add(b)
-                                lastCapturedPage = docPages.size
-                                captureFlashAlpha = 0.85f
-                                scanScope.launch {
-                                    kotlinx.coroutines.delay(90)
-                                    captureFlashAlpha = 0f
-                                    kotlinx.coroutines.delay(1100)
-                                    lastCapturedPage = null
-                                }
-                            }
-                            isCapturing = false
-                        },
-                        modifier = Modifier.weight(1.35f).height(56.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = C.Yellow),
-                        enabled = !isCapturing,
-                    ) {
-                        Icon(
-                            Icons.Default.CameraAlt,
-                            contentDescription = null,
-                            tint = Color(0xFF161616),
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (docPages.isEmpty()) "Capture" else "Capture next",
-                            color = Color(0xFF161616),
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+        Spacer(Modifier.height(16.dp))
 
-                    Button(
-                        onClick = {
-                            if (docPages.isNotEmpty()) {
-                                isCapturing = true
-                                vm.importDocumentPages(docPages.toList(), onDone = onImported)
-                            }
-                        },
-                        modifier = Modifier.weight(1f).height(56.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (docPages.isNotEmpty()) Color(0xFF2E7D32) else C.Surface,
-                            disabledContainerColor = C.Surface,
-                        ),
-                        enabled = docPages.isNotEmpty() && !isCapturing,
-                    ) {
-                        Icon(
-                            Icons.Default.Check,
-                            contentDescription = null,
-                            tint = if (docPages.isNotEmpty()) Color.White else C.Muted.copy(alpha = 0.4f),
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (docPages.isEmpty()) "Done" else "Done · ${docPages.size} ${if (docPages.size == 1) "page" else "pages"}",
-                            color = if (docPages.isNotEmpty()) Color.White else C.Muted.copy(alpha = 0.4f),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
+        // Bottom control bar: Gallery | Shutter | Done / File / Skip
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+        ) {
+            // Left: Gallery picker
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(52.dp)
+                    .surfaceCard(CircleShape)
+                    .clickable {
+                        vm.external()
+                        if (isDocument) {
+                            multiPhoto.launch("image/*")
+                        } else {
+                            photo.launch("image/*")
+                        }
                     }
-                }
-                Text(
-                    text = if (docPages.isEmpty()) "Capture a page to begin — thumbnails appear above."
-                    else "Tap × on a thumbnail to remove a page. Done saves all pages as one document.",
-                    color = C.Muted,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
+                    .semantics { contentDescription = "Pick from gallery" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Default.Image,
+                    contentDescription = null,
+                    tint = C.Cream,
+                    modifier = Modifier.size(22.dp),
                 )
             }
-        } else if (step == 1) {
-            PrimaryButton("Capture Front", onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                val b = cropCardFrame()
-                if (b != null) {
-                    frontBitmap = b
-                    step = 2
-                    liveCode = null
-                }
-            })
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("Photo", onClick = { vm.external(); photo.launch("image/*") }, modifier = Modifier.weight(1f))
-                SecondaryButton("PDF or file", onClick = {
-                    vm.external()
-                    file.launch(arrayOf(
-                        "application/pdf",
-                        "application/msword",
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                        "text/plain",
-                        "image/*",
-                        "*/*"
-                    ))
-                }, modifier = Modifier.weight(1f))
-            }
-        } else {
-            PrimaryButton("Capture Back", onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                val back = cropCardFrame()
-                frontBitmap?.let { f ->
-                    vm.importTwoWay(f, back, isDocument = isDocument, onDone = onImported)
-                }
-            })
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("Photo", onClick = { vm.external(); photo.launch("image/*") }, modifier = Modifier.weight(1f))
-                SecondaryButton("Skip back side", onClick = {
-                    frontBitmap?.let { f ->
-                        vm.importTwoWay(f, null, isDocument = isDocument, onDone = onImported)
+
+            // Center: Shutter button
+            ScannerShutterButton(
+                enabled = granted && !isCapturing,
+                onClick = {
+                    if (isDocument) {
+                        isCapturing = true
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val b = cropCardFrame()
+                        if (b != null) {
+                            docPages.add(b)
+                            lastCapturedPage = docPages.size
+                            captureFlashAlpha = 0.85f
+                            scanScope.launch {
+                                kotlinx.coroutines.delay(90)
+                                captureFlashAlpha = 0f
+                                kotlinx.coroutines.delay(1100)
+                                lastCapturedPage = null
+                            }
+                        }
+                        isCapturing = false
+                    } else if (step == 1) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val b = cropCardFrame()
+                        if (b != null) {
+                            frontBitmap = b
+                            step = 2
+                            liveCode = null
+                            captureFlashAlpha = 0.7f
+                            scanScope.launch {
+                                kotlinx.coroutines.delay(90)
+                                captureFlashAlpha = 0f
+                            }
+                        }
+                    } else {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val back = cropCardFrame()
+                        frontBitmap?.let { f ->
+                            vm.importTwoWay(f, back, isDocument = false, onDone = onImported)
+                        }
                     }
-                }, modifier = Modifier.weight(1f))
+                },
+                modifier = Modifier.align(Alignment.Center),
+            )
+
+            // Right: Done (Document) | File / Skip (Card)
+            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                if (isDocument) {
+                    val hasPages = docPages.isNotEmpty()
+                    if (hasPages) {
+                        Row(
+                            modifier = Modifier
+                                .height(52.dp)
+                                .defaultMinSize(minWidth = 76.dp)
+                                .clip(CircleShape)
+                                .background(C.Mint)
+                                .clickable(enabled = !isCapturing) {
+                                    isCapturing = true
+                                    vm.importDocumentPages(docPages.toList(), onDone = onImported)
+                                }
+                                .padding(horizontal = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = null,
+                                tint = C.StaticInk,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "${docPages.size}",
+                                color = C.StaticInk,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .surfaceCard(CircleShape)
+                                .semantics { contentDescription = "Done" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = null,
+                                tint = C.Muted.copy(alpha = 0.45f),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                } else if (step == 1) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .surfaceCard(CircleShape)
+                            .clickable {
+                                vm.external()
+                                file.launch(
+                                    arrayOf(
+                                        "application/pdf",
+                                        "application/msword",
+                                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                        "text/plain",
+                                        "image/*",
+                                        "*/*",
+                                    )
+                                )
+                            }
+                            .semantics { contentDescription = "Import PDF or file" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.Description,
+                            contentDescription = null,
+                            tint = C.Cream,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .height(52.dp)
+                            .surfaceCard(CircleShape)
+                            .clickable {
+                                frontBitmap?.let { f ->
+                                    vm.importTwoWay(f, null, isDocument = false, onDone = onImported)
+                                }
+                            }
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Skip",
+                            color = C.Cream,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
         }
     }
@@ -1102,7 +1405,7 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
     }
     var showBackThumb by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).systemBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
         TopBar("Review card", onBack)
         Spacer(Modifier.height(10.dp))
 

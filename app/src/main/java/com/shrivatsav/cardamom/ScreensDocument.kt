@@ -295,6 +295,7 @@ fun DocumentScanScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
         TopBar("Add document", onBack)
@@ -307,7 +308,7 @@ fun DocumentScanScreen(
             color = C.Cream,
         )
         Text(
-            text = "Tip: on the camera screen, rotate your phone or the document to match the frame, and use the orientation button for horizontal documents.",
+            text = "Tip: on the camera screen, fit your document inside the frame and use the top toggle to switch between portrait and landscape.",
             color = C.Muted,
             fontSize = 15.sp,
             modifier = Modifier.padding(top = 6.dp, bottom = 24.dp),
@@ -483,7 +484,9 @@ fun DocumentUploadScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .imePadding()
             .verticalScroll(rememberScrollState())
+            .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
         TopBar("New document", onBack)
@@ -809,7 +812,9 @@ fun DocumentDetailScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .imePadding()
             .verticalScroll(rememberScrollState())
+            .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
         TopBar(
@@ -1024,8 +1029,9 @@ fun DocumentFullViewerDialog(
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        EdgeToEdgeDialogWindow(isDark = true)
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = Color(0xFF0A0A0A),
@@ -1137,7 +1143,9 @@ fun DocumentEditScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .imePadding()
             .verticalScroll(rememberScrollState())
+            .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 8.dp)
     ) {
         TopBar("Edit document", onBack)

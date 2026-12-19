@@ -1,7 +1,7 @@
 # Doppler Secrets Setup
 
-This project uses [Doppler](https://www.doppler.com/) as the single source of truth for
-secrets (keystores, signing keys, API tokens, env vars). No secrets are committed to git.
+This project uses [Doppler](https://www.doppler.com/) for local development and release-signing secrets.
+No secrets are committed to git. GitHub Actions currently reads its CI signing credentials from GitHub Actions Secrets.
 
 ## One-time setup
 
@@ -20,20 +20,25 @@ secrets (keystores, signing keys, API tokens, env vars). No secrets are committe
    ```
    Pick the `dev` config for local development (`stg`/`prd` for release builds).
 
-## Running builds with secrets
+## Running release builds with secrets
 
-Android (Gradle):
-```sh
-doppler run -- ./gradlew assembleRelease
-```
-Doppler injects `KEYSTORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`, `KEYSTORE_FILE` (if you
-materialise the keystore) into the build. `build.gradle.kts` reads them via
-`System.getenv(...)` with a `keystore.properties` fallback for offline work.
+On Windows, run release builds through the wrapper. It materializes `KEYSTORE_BASE64` into a uniquely named file in the OS temp directory, passes its path to Gradle, and removes it when the build exits:
 
-Materialise the keystore from Doppler (one-time per machine):
-```sh
-doppler secrets get KEYSTORE_BASE64 --plain | base64 -d > app/<store-file>.jks
+```powershell
+doppler run -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/doppler-gradle.ps1 dist
+# For the release App Bundle, run separately:
+doppler run -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/doppler-gradle.ps1 distBundle
 ```
+
+The wrapper requires `KEYSTORE_BASE64`; Doppler also injects `KEYSTORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`, and `STORE_FILE`. Gradle reads signing credentials only from environment variables; it no longer reads `keystore.properties`.
+
+For debug builds, no signing secret is needed:
+
+```powershell
+.\gradlew.bat assembleDebug
+```
+
+Do not run a release task directly with Gradle unless you have already supplied a valid `KEYSTORE_FILE` path and signing credentials in the environment.
 
 Web (Astro / Next.js):
 ```sh
@@ -58,8 +63,9 @@ See the Doppler dashboard for the full list. Key entries:
   `PADDLE_*`, `LICENSE_SIGNING_PRIVATE_KEY`, `GITHUB_RELEASES_TOKEN`
 - (cardamom worker) `PLAY_SERVICE_ACCOUNT_JSON`, `PLAY_PACKAGE_NAME`
 
-## Never commit
+## Local and CI files
 
-- `keystore.properties`, `*.jks`, `*.pem`, `*.pk8`, `.env`, `.env.local`, `local.properties`
-- These are listed in `.gitignore`. If a secret was ever committed, rotate it in Doppler
-  and scrub git history (`git filter-repo`).
+- Never commit `keystore.properties`, `*.jks`, `*.keystore`, `*.pem`, `*.pk8`, `.env`, or `.env.local`.
+- `local.properties` is ignored because it contains the machine-specific Android SDK path; it is not a Doppler secret and is needed by local Android builds.
+- Local release builds should use `scripts/doppler-gradle.ps1`; it keeps the decoded keystore in the OS temp directory and removes it afterward.
+- If a secret was ever committed, rotate it in Doppler and scrub git history (`git filter-repo`).

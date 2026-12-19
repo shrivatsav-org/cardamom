@@ -49,7 +49,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onBackup: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).systemBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
         TopBar("Settings", onBack)
         Row(
             Modifier.fillMaxWidth().padding(top = 12.dp).surfaceCard(RoundedCornerShape(24.dp))
@@ -634,7 +634,7 @@ fun BackupScreen(vm: AppViewModel, onBack: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
         TopBar("Backup", onBack)
         Column(Modifier.fillMaxWidth().padding(top = 14.dp).surfaceCard(RoundedCornerShape(28.dp)).padding(24.dp)) {
             val cardLabel = if (cards.size == 1) "card" else "cards"

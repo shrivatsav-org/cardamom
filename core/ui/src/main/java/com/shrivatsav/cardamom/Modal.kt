@@ -3,7 +3,13 @@ package com.shrivatsav.cardamom
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Color as AndroidColor
 import android.widget.Toast
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -51,6 +57,32 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 /**
+ * Removes native system bar contrast scrims and enables edge-to-edge layout
+ * inside full-screen Compose dialogs so overlays match the app seamlessly.
+ */
+@Composable
+fun EdgeToEdgeDialogWindow(
+    isDark: Boolean = LocalCardamomPalette.current.isDark,
+    clearNativeDim: Boolean = false,
+) {
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = AndroidColor.TRANSPARENT
+        window.navigationBarColor = AndroidColor.TRANSPARENT
+        window.isNavigationBarContrastEnforced = false
+        window.isStatusBarContrastEnforced = false
+        if (clearNativeDim) {
+            window.setDimAmount(0f)
+        }
+        val controller = WindowInsetsControllerCompat(window, view)
+        controller.isAppearanceLightStatusBars = !isDark
+        controller.isAppearanceLightNavigationBars = !isDark
+    }
+}
+
+/**
  * Signature custom floating modal for Cardamom.
  * All 4 sides disconnected from screen edges, floating over a dimmed backdrop
  * with a clean surface background, crisp border outline, and raised/muted controls.
@@ -63,9 +95,8 @@ fun CardamomModal(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val isDark = LocalCardamomPalette.current.isDark
-    val modalBg = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-    val modalBorder = if (isDark) Color(0xFF38383C) else Color(0xFFE2DDD5)
-    val textPrimary = if (isDark) Color(0xFFF5F5F7) else Color(0xFF1A1917)
+    val modalBg = if (isDark) Color(0xFF1D1D1D) else Color(0xFFFFFFFF)
+    val textPrimary = if (isDark) Color(0xFFFBF3E4) else Color(0xFF1A1917)
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
     val scrimAlpha by animateFloatAsState(
@@ -76,8 +107,9 @@ fun CardamomModal(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        EdgeToEdgeDialogWindow(isDark = true, clearNativeDim = true)
         ProvideTextStyle(TextStyle(fontFamily = GoogleSansFlexFamily)) {
             Box(
                 modifier = Modifier
@@ -110,7 +142,6 @@ fun CardamomModal(
                                 onClick = {},
                             ),
                         shape = RoundedCornerShape(28.dp),
-                        border = BorderStroke(1.dp, modalBorder),
                         color = modalBg,
                         contentColor = textPrimary,
                         tonalElevation = 0.dp,
@@ -125,7 +156,7 @@ fun CardamomModal(
                                 modifier = Modifier
                                     .size(36.dp, 4.dp)
                                     .clip(RoundedCornerShape(2.dp))
-                                    .background(if (isDark) Color(0xFF3A3A3C) else Color(0xFFD6D1C7))
+                                    .background(if (isDark) Color(0xFF363636) else Color(0xFFD6D1C7))
                                     .align(Alignment.CenterHorizontally),
                             )
                             Spacer(Modifier.height(16.dp))
@@ -199,16 +230,10 @@ fun <T> CardamomSelectModal(
                 val desc = optionDescription?.invoke(item)
 
                 val itemBg = when {
-                    isSelected && isDark -> Color(0xFF303034)
+                    isSelected && isDark -> Color(0xFF2E2C25)
                     isSelected && !isDark -> Color(0xFFEDE9DF)
-                    isDark -> Color(0xFF242427)
-                    else -> Color(0xFFF7F5EE)
-                }
-
-                val itemBorder = when {
-                    isSelected -> C.Yellow
-                    isDark -> Color(0xFF38383C)
-                    else -> Color(0xFFE2DDD5)
+                    isDark -> Color(0xFF262626)
+                    else -> Color(0xFFF6F3EB)
                 }
 
                 Row(
@@ -216,10 +241,14 @@ fun <T> CardamomSelectModal(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
                         .background(itemBg)
-                        .border(
-                            width = if (isSelected) 2.dp else 1.dp,
-                            color = itemBorder,
-                            shape = RoundedCornerShape(20.dp),
+                        .then(
+                            if (isSelected) {
+                                Modifier.border(
+                                    width = 1.5.dp,
+                                    color = C.Yellow,
+                                    shape = RoundedCornerShape(20.dp),
+                                )
+                            } else Modifier
                         )
                         .clickable { onSelect(item) }
                         .padding(horizontal = 18.dp, vertical = 14.dp),
@@ -335,7 +364,7 @@ fun CardamomLinkModal(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(if (isDark) Color(0xFF242427) else Color(0xFFF5F3EC))
+                .background(if (isDark) Color(0xFF262626) else Color(0xFFF5F3EC))
 
                 .padding(16.dp),
         ) {
@@ -369,8 +398,7 @@ fun ItemPreviewToolbarModal(
     content: @Composable () -> Unit,
 ) {
     val isDark = LocalCardamomPalette.current.isDark
-    val toolbarBg = if (isDark) Color(0xFF242426) else Color(0xFFFFFFFF)
-    val toolbarBorder = if (isDark) Color(0xFF38383C) else Color(0xFFE2DDD5)
+    val toolbarBg = if (isDark) Color(0xFF1D1D1D) else Color(0xFFFFFFFF)
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
     val scale by animateFloatAsState(
@@ -386,8 +414,9 @@ fun ItemPreviewToolbarModal(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        EdgeToEdgeDialogWindow(isDark = true, clearNativeDim = true)
         ProvideTextStyle(TextStyle(fontFamily = GoogleSansFlexFamily)) {
             Box(Modifier.fillMaxSize()) {
                 // Backdrop scrim that dismisses on click
@@ -406,6 +435,7 @@ fun ItemPreviewToolbarModal(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .systemBarsPadding()
                         .padding(horizontal = 24.dp, vertical = 32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -436,7 +466,7 @@ fun ItemPreviewToolbarModal(
                         Surface(
                             shape = RoundedCornerShape(28.dp),
                             color = toolbarBg,
-                            border = BorderStroke(1.dp, toolbarBorder),
+                            tonalElevation = 0.dp,
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

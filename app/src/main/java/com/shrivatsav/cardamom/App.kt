@@ -1,6 +1,7 @@
 package com.shrivatsav.cardamom
 
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -14,8 +15,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
@@ -33,8 +32,21 @@ import androidx.navigation.navArgument
 class MainActivity : FragmentActivity() {
     private val vm: AppViewModel by viewModels()
 
+    private fun applyEdgeToEdge(isDark: Boolean) {
+        enableEdgeToEdge(
+            statusBarStyle = if (isDark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = if (isDark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+        )
+        window.isNavigationBarContrastEnforced = false
+        window.isStatusBarContrastEnforced = false
+        window.setBackgroundDrawable(ColorDrawable(if (isDark) 0xFF161616.toInt() else 0xFFF8F6F1.toInt()))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyEdgeToEdge(isDark = vm.theme != AppTheme.LIGHT)
         setContent {
             val isDark = when (vm.theme) {
                 AppTheme.SYSTEM -> isSystemInDarkTheme()
@@ -43,12 +55,7 @@ class MainActivity : FragmentActivity() {
             }
 
             DisposableEffect(isDark) {
-                enableEdgeToEdge(
-                    statusBarStyle = if (isDark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-                    else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
-                    navigationBarStyle = if (isDark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-                    else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
-                )
+                applyEdgeToEdge(isDark)
                 onDispose {}
             }
 
@@ -64,7 +71,7 @@ class MainActivity : FragmentActivity() {
 
             CardamomTheme(isDark = isDark) {
                 Surface(Modifier.fillMaxSize(), color = C.Bg, contentColor = C.Cream) {
-                    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) { AppRoot(vm) }
+                    AppRoot(vm)
                 }
             }
         }

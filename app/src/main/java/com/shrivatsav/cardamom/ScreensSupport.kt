@@ -110,13 +110,13 @@ fun DonationModal(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
         ) {
+            val cardBg = if (LocalCardamomPalette.current.isDark) Color(0xFF262626) else Color(0xFFF6F3EB)
             // Ko-fi Card
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(C.Surface)
-                    .border(1.dp, C.Outline, RoundedCornerShape(20.dp))
+                    .background(cardBg)
                     .padding(16.dp),
             ) {
                 Column {
@@ -177,8 +177,7 @@ fun DonationModal(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(C.Surface)
-                    .border(1.dp, C.Outline, RoundedCornerShape(20.dp))
+                    .background(cardBg)
                     .padding(16.dp),
             ) {
                 Column {
@@ -392,6 +391,7 @@ fun OnboardingDeveloperSupportScreen(
         Modifier
             .fillMaxSize()
             .background(C.Bg)
+            .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {

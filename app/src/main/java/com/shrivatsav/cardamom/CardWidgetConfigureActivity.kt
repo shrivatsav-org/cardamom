@@ -6,6 +6,9 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,13 +52,37 @@ class CardWidgetConfigureActivity : ComponentActivity() {
         val cards = repo.cards.value
         val prefTheme = runCatching { AppTheme.valueOf(prefs.theme) }.getOrDefault(AppTheme.SYSTEM)
 
-        enableEdgeToEdge()
+        val isDarkInit = when (prefTheme) {
+            AppTheme.SYSTEM -> false
+            AppTheme.DARK -> true
+            AppTheme.LIGHT -> false
+        }
+        enableEdgeToEdge(
+            statusBarStyle = if (isDarkInit) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = if (isDarkInit) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+        )
+        window.isNavigationBarContrastEnforced = false
+        window.isStatusBarContrastEnforced = false
 
         setContent {
             val isDark = when (prefTheme) {
                 AppTheme.SYSTEM -> isSystemInDarkTheme()
                 AppTheme.DARK -> true
                 AppTheme.LIGHT -> false
+            }
+            androidx.compose.runtime.DisposableEffect(isDark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isDark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+                    navigationBarStyle = if (isDark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+                )
+                window.isNavigationBarContrastEnforced = false
+                window.isStatusBarContrastEnforced = false
+                window.setBackgroundDrawable(ColorDrawable(if (isDark) 0xFF161616.toInt() else 0xFFF8F6F1.toInt()))
+                onDispose {}
             }
             CardamomTheme(isDark = isDark) {
                 Surface(Modifier.fillMaxSize(), color = C.Bg, contentColor = C.Cream) {

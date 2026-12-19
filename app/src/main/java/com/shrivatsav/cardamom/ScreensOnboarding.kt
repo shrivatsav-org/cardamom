@@ -90,7 +90,7 @@ private fun CardFan(modifier: Modifier = Modifier) {
 
 @Composable
 fun WelcomeScreen(onNext: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(40.dp)
             Spacer(Modifier.width(12.dp))
@@ -123,7 +123,7 @@ private fun Bullet(t: String) {
 
 @Composable
 fun ScanIntroScreen(onBack: () -> Unit, onNext: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 24.dp)) {
         TopBar("", onBack)
         Text("Scan it once,\nuse it anywhere", fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
         Box(Modifier.fillMaxWidth().height(230.dp).padding(top = 20.dp), contentAlignment = Alignment.Center) {
@@ -173,7 +173,7 @@ fun UsernameScreen(vm: AppViewModel, onBack: () -> Unit, onDone: () -> Unit) {
         onDone()
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         val minH = maxHeight - 48.dp
         Column(
             Modifier
@@ -278,6 +278,7 @@ fun ModelDownloadScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 12.dp)
     ) {
         TopBar("", onBack)
@@ -437,6 +438,7 @@ fun SetupCompleteScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(C.Bg)
+            .systemBarsPadding()
             .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -553,7 +555,7 @@ fun UnlockScreen(vm: AppViewModel) {
         // Fail-closed UI: do NOT silently unlock. The user must explicitly
         // choose to continue without a lock (e.g. no PIN/biometric enrolled),
         // which is a conscious downgrade, not an automatic bypass.
-        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 24.dp)) {
             Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 AppIcon(80.dp)
                 Text(
@@ -574,7 +576,7 @@ fun UnlockScreen(vm: AppViewModel) {
         return
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 24.dp)) {
         Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             AppIcon(80.dp)
             Text(

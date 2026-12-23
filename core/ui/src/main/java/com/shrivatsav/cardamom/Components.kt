@@ -471,14 +471,9 @@ fun FieldEditModal(
 @Composable
 fun CircleIcon(icon: ImageVector, desc: String, onClick: () -> Unit) {
     Box(
-        Modifier
-            .size(48.dp)
-            .surfaceCard(CircleShape)
-            .clickable(onClick = onClick),
+        Modifier.size(44.dp).clip(CircleShape).background(C.Muted.copy(alpha = 0.18f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, desc, tint = C.Cream)
-    }
+    ) { Icon(icon, desc, tint = C.Cream) }
 }
 @Composable
 fun StarIcon(pinned: Boolean, modifier: Modifier = Modifier, tint: Color = C.Yellow) {
@@ -525,10 +520,13 @@ fun StarButton(pinned: Boolean, desc: String, onClick: () -> Unit) {
 
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)?, trailing: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) CircleIcon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", onBack) else Spacer(Modifier.size(48.dp))
-        Text(title, Modifier.weight(1f).padding(horizontal = 8.dp), textAlign = TextAlign.Center, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { trailing() }
+    Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) {
+            CircleIcon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", onBack)
+            Spacer(Modifier.width(14.dp))
+        }
+        Text(title, Modifier.weight(1f), color = C.Cream, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        trailing()
     }
 }
 

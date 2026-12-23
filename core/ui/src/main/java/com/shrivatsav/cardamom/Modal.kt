@@ -153,16 +153,6 @@ fun CardamomModal(
                                 .fillMaxWidth()
                                 .padding(horizontal = 22.dp, vertical = 20.dp),
                         ) {
-                            // Small floating indicator pill
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp, 4.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(if (isDark) Color(0xFF363636) else Color(0xFFD6D1C7))
-                                    .align(Alignment.CenterHorizontally),
-                            )
-                            Spacer(Modifier.height(16.dp))
-
                             // Title header
                             if (!title.isNullOrBlank()) {
                                 Row(
@@ -230,80 +220,21 @@ fun <T> CardamomSelectModal(
 ) {
     CardamomModal(onDismiss = onDismiss, title = title, subtitle = subtitle) {
         val isDark = LocalCardamomPalette.current.isDark
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             options.forEach { item ->
-                val isSelected = item == selected
-                val desc = optionDescription?.invoke(item)
-
-                val itemBg = when {
-                    isSelected && isDark -> Color(0xFF2E2C25)
-                    isSelected && !isDark -> Color(0xFFEDE9DF)
-                    isDark -> Color(0xFF262626)
-                    else -> Color(0xFFF6F3EB)
-                }
-
+                val on = item == selected
+                val bg = if (on) { if (isDark) Color(0xFF2E2C25) else Color(0xFFEDE9DF) }
+                else { if (isDark) Color(0xFF262626) else Color(0xFFF6F3EB) }
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(itemBg)
-                        .then(
-                            if (isSelected) {
-                                Modifier.border(
-                                    width = 1.5.dp,
-                                    color = C.Yellow,
-                                    shape = RoundedCornerShape(20.dp),
-                                )
-                            } else Modifier
-                        )
-                        .clickable { onSelect(item) }
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(bg)
+                        .clickable { onSelect(item) }.heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = optionLabel(item),
-                            fontSize = 16.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = when {
-                                isSelected -> C.Accent
-                                isDark -> Color(0xFFF5F5F7)
-                                else -> Color(0xFF1A1917)
-                            },
-                        )
-                        if (!desc.isNullOrBlank()) {
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = desc,
-                                fontSize = 13.sp,
-                                color = if (isDark) Color(0xFF8E8E93) else Color(0xFF78746B),
-                                lineHeight = 17.sp,
-                            )
-                        }
+                    Column(Modifier.weight(1f)) {
+                        Text(optionLabel(item), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (on) C.Accent else C.Cream)
+                        optionDescription?.invoke(item)?.let { Text(it, fontSize = 13.sp, color = C.Muted) }
                     }
-
-                    if (isSelected) {
-                        Spacer(Modifier.width(12.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(C.Yellow),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Selected",
-                                tint = Color.Black,
-                                modifier = Modifier.size(15.dp),
-                            )
-                        }
-                    }
+                    if (on) Icon(Icons.Default.Check, "Selected", tint = C.Accent, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -480,7 +411,7 @@ fun ItemPreviewToolbarModal(
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(0.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 val allActions = listOf(
@@ -502,22 +433,13 @@ fun ItemPreviewToolbarModal(
                                         else -> Color(0xFF161616)
                                     }
 
-                                    Box(
-                                        modifier = Modifier
-                                            .size(46.dp)
-                                            .clip(CircleShape)
-                                            .clickable {
-                                                onAction(id)
-                                                onDismiss()
-                                            },
-                                        contentAlignment = Alignment.Center,
+                                    Column(
+                                        Modifier.width(60.dp).clip(RoundedCornerShape(18.dp))
+                                            .clickable { onAction(id); onDismiss() }.padding(vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = label,
-                                            tint = tint,
-                                            modifier = Modifier.size(22.dp),
-                                        )
+                                        Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+                                        Text(label, color = tint, fontSize = 12.sp, maxLines = 1)
                                     }
                                 }
                             }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
@@ -50,29 +49,8 @@ import javax.crypto.BadPaddingException
 
 enum class SettingsSheet { LOCK_AFTER, THEME, ACTIONS, ENGINE, PADDLE, DONATE, PRIVACY, TERMS, WIPE }
 
-/** Circular back button and large title on the same row. */
 @Composable
-fun ScreenHeader(title: String, onBack: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FilledIconButton(
-            onClick = onBack,
-            modifier = Modifier.size(44.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = C.Muted.copy(alpha = 0.18f)),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = C.Cream)
-        }
-        Spacer(Modifier.width(16.dp))
-        Text(
-            text = title,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = C.Cream,
-        )
-    }
-}
+fun ScreenHeader(title: String, onBack: () -> Unit) = TopBar(title, onBack)
 
 @Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {

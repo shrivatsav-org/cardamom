@@ -1,7 +1,6 @@
-Cardamom v1.0.20: External card imports, manual entry, and reliability fixes
+Cardamom v1.0.21: Fixed sharing scanned card photos and improved share reliability
 
-- Added imports from Catima, zCard, .pkpass, and more wallet formats
-- Removed profile onboarding and added toggles for manual entry vs AI OCR
-- Redesigned Settings, Backup, Import, and modal headers for consistency
-- Fixed lock timing across pickers, draft page editing, and full data wipe
-- Moved vault and document file I/O off the main thread for smoother UI
+- Fixed a crash when sharing scanned front and back card photos
+- Decrypted scanned card photos securely to temporary share cache before opening the share sheet
+- Moved share image, gallery save, and card export preparation off the main thread
+- Guarded share sheet launches with clear error messages instead of crashing

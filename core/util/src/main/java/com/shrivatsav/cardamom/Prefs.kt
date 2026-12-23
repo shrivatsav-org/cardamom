@@ -132,4 +132,8 @@ class Prefs(ctx: Context) {
     var lastSupportPromptTime: Long
         get() = sp.getLong("last_support_prompt_time", 0L)
         set(v) { sp.edit().putLong("last_support_prompt_time", v).apply() }
+
+    fun clearAll() {
+        sp.edit().clear().commit()
+    }
 }

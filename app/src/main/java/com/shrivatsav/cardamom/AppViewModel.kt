@@ -267,6 +267,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Reset preferences (onboarding, pins, lock).
         // Includes the EncryptedSharedPreferences file ("cardamom_secure").
         runCatching {
+            prefs.clearAll()
             getApplication<Application>()
                 .getSharedPreferences("cardamom", android.content.Context.MODE_PRIVATE)
                 .edit().clear().commit()
@@ -277,8 +278,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 .getSharedPreferences("cardamom_widgets", android.content.Context.MODE_PRIVATE)
                 .edit().clear().commit()
         }
+        AiModelManager.cancelDownload()
+        AiModelManager.initStatus(getApplication())
+
+        // Reset all in-memory state so the app behaves like a fresh install without restart.
+        homeTab = 0
         pinnedCardId = null
         pinnedDocId = null
+        keepPinnedExpanded = true
+        aiModelSkipped = false
+        pendingUserName = ""
+        pendingLock = false
+        pendingAvatarPath = null
+        currentScriptPack = ModelScriptPack.DEVANAGARI_INDIC
+        currentOcrEngine = AppOcrEngine.MLKIT
+        aiOcrEnabled = true
+        autoExtractBarcode = true
+        onboarded = false
+        userName = ""
+        userAvatarPath = null
+        lockEnabled = false
+        illustrations = true
+        fetchLogos = true
+        lastBackup = 0L
+        locked = false
+        theme = AppTheme.SYSTEM
+        lockTimeout = LockTimeout.IMMEDIATELY
+        screenSecurity = false
+        quickActions = setOf("pin", "edit", "share", "delete")
+        backgroundTimestamp = 0L
+        externalRequestAtMs = -1L
+        ignoringExternalCycle = false
+        draft = null
+        detected = null
+        draftDoc = null
+        busyText = null
+        pendingDeletedCard = null
+        pendingDeletedDoc = null
+        showPeriodicSupportModal = false
+        showDonationModal = false
     }
 
     fun togglePinDoc(id: String) {

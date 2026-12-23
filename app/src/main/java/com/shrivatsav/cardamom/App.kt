@@ -100,6 +100,14 @@ fun AppRoot(vm: AppViewModel) {
     val idArg = listOf(navArgument("id") { type = NavType.StringType })
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
+    LaunchedEffect(vm.onboarded) {
+        if (!vm.onboarded && nav.currentDestination?.route != "onboarding") {
+            nav.navigate("onboarding") {
+                popUpTo(0) { inclusive = true }
+            }
+        }
+    }
+
     LaunchedEffect(vm.locked) {
         val act = ctx.findActivity()
         if (!vm.locked && vm.onboarded) {

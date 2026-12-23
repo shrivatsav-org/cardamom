@@ -21,18 +21,14 @@ BUMP="patch"
 SKIP_TESTS=false
 GEN_NOTES=false
 PUBLISH=false
-UPLOAD_PLAYSTORE=false
-PLAYSTORE_KEY=""
-PLAY_TRACK="internal"
-PLAY_STATUS="completed"
-PLAYSTORE_MAX_CHARS=500
+NOTES_MAX_CHARS=500
 
 usage() {
   cat <<'USAGE'
-Usage: build_artifacts.sh [release|debug] [--bump none|patch|minor|major] [--skip-tests] [--generate-notes] [--publish] [--upload-playstore] [--playstore-key <path>] [--track <internal|alpha|beta|production>]
+Usage: build_artifacts.sh [release|debug] [--bump none|patch|minor|major] [--skip-tests] [--generate-notes] [--publish]
 
   Release builds produce ABI split APKs (arm64-v8a, armeabi-v7a, x86_64, x86,
-  universal) plus a signed Play Store AAB. Debug builds produce split APKs only.
+  universal) plus a signed AAB. Debug builds produce split APKs only.
   --variant/--platform is accepted for backwards compatibility but ignored.
 
   --bump <component>   How to change versionName before building. Default: 'patch'.
@@ -45,9 +41,6 @@ Usage: build_artifacts.sh [release|debug] [--bump none|patch|minor|major] [--ski
   --generate-notes     Create or refresh default playstore_release_notes.txt.
   --print-notes-template Print release notes guidelines and template.
   --publish            Publish GitHub release via gh CLI.
-  --upload-playstore   Upload Play Store AAB automatically via Android Publisher API.
-  --playstore-key <f>  Path to Google Cloud Service Account JSON key.
-  --track <track>      Target Google Play track (default: internal).
 USAGE
 }
 
@@ -83,13 +76,6 @@ while [[ $# -gt 0 ]]; do
     --generate-notes) GEN_NOTES=true ;;
     --print-notes-template) print_notes_template; exit 0 ;;
     --publish) PUBLISH=true ;;
-    --upload-playstore) UPLOAD_PLAYSTORE=true ;;
-    --playstore-key) shift; PLAYSTORE_KEY="${1:-}" ;;
-    --playstore-key=*) PLAYSTORE_KEY="${1#*=}" ;;
-    --track) shift; PLAY_TRACK="${1:-internal}" ;;
-    --track=*) PLAY_TRACK="${1#*=}" ;;
-    --status) shift; PLAY_STATUS="${1:-completed}" ;;
-    --status=*) PLAY_STATUS="${1#*=}" ;;
     -h|--help) usage; exit 0 ;;
     *)
       echo "Error: unknown argument '$1'" >&2
@@ -246,7 +232,7 @@ else
 fi
 # Step 3: Validate Notes
 echo "=== Validating Release Notes ==="
-validate_notes "$NOTES_SRC" "$PLAYSTORE_MAX_CHARS"
+validate_notes "$NOTES_SRC" "$NOTES_MAX_CHARS"
 echo ""
 
 # Step 4: Gradle Builds (single variant: APK splits + optional AAB)
@@ -358,18 +344,3 @@ echo "2. Create git release tag:"
 echo "   git tag v$NEXT_VER"
 echo "   git push origin main --tags"
 echo ""
-
-if [[ "$UPLOAD_PLAYSTORE" == "true" || -n "$PLAYSTORE_KEY" || -n "${PLAY_STORE_JSON_KEY:-}" ]]; then
-  if [[ "$BUILD_TYPE" == "release" ]]; then
-    echo "=== Uploading Play Store AAB Bundle ==="
-    AAB_FILE="$OUT_ROOT/Cardamom-v$NEXT_VER-release.aab"
-    NOTES_FILE="$OUT_ROOT/playstore_release_notes.txt"
-    if command -v python3 >/dev/null 2>&1; then
-      python3 "$ROOT_DIR/scripts/upload_playstore.py" --aab "$AAB_FILE" --track "$PLAY_TRACK" --status "$PLAY_STATUS" --notes "$NOTES_FILE" ${PLAYSTORE_KEY:+--key "$PLAYSTORE_KEY"}
-    elif command -v pwsh >/dev/null 2>&1; then
-      pwsh -File "$ROOT_DIR/scripts/upload_playstore.ps1" -AabPath "$AAB_FILE" -Track "$PLAY_TRACK" -Status "$PLAY_STATUS" -ReleaseNotesPath "$NOTES_FILE" ${PLAYSTORE_KEY:+-ServiceAccountKeyPath "$PLAYSTORE_KEY"}
-    else
-      echo "::warning ::Neither python3 nor pwsh found for direct Play Store upload. Use GitHub Actions with upload-google-play action or run scripts/upload_playstore.ps1 manually."
-    fi
-  fi
-fi

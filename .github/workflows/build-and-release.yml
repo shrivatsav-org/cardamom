@@ -6,30 +6,6 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
-      play_track:
-        description: 'Google Play release track'
-        required: true
-        default: 'internal'
-        type: choice
-        options:
-          - internal
-          - alpha
-          - beta
-          - production
-      play_status:
-        description: 'Google Play release status'
-        required: true
-        default: 'completed'
-        type: choice
-        options:
-          - completed
-          - draft
-          - inProgress
-      upload_playstore:
-        description: 'Upload Play Store AAB automatically'
-        required: true
-        default: true
-        type: boolean
       publish_github:
         description: 'Publish release to GitHub Releases'
         required: true
@@ -67,11 +43,7 @@ jobs:
     needs: validate-and-test
     runs-on: ubuntu-latest
     env:
-      PLAY_TRACK: ${{ github.event.inputs.play_track || 'internal' }}
-      PLAY_STATUS: ${{ github.event.inputs.play_status || 'completed' }}
-      UPLOAD_PLAY: ${{ github.event_name == 'push' || github.event.inputs.upload_playstore == 'true' }}
       PUBLISH_GH: ${{ github.event_name == 'push' || github.event.inputs.publish_github == 'true' }}
-      PLAY_JSON_KEY_PRESENT: ${{ secrets.PLAY_STORE_JSON_KEY != '' }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -116,7 +88,7 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "Detected version: $VERSION"
 
-      - name: Create GitHub Release (Split APKs & Checksums)
+      - name: Create GitHub Release (Split APKs, AAB & Checksums)
         if: ${{ env.PUBLISH_GH == 'true' }}
         uses: softprops/action-gh-release@v2
         with:
@@ -127,26 +99,8 @@ jobs:
           prerelease: false
           files: |
             dist/Release/v${{ steps.staging.outputs.version }}/*.apk
+            dist/Release/v${{ steps.staging.outputs.version }}/*.aab
             dist/Release/v${{ steps.staging.outputs.version }}/SHA256SUMS.txt
             dist/Release/v${{ steps.staging.outputs.version }}/update.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Prepare Play Store Release Notes
-        if: ${{ env.UPLOAD_PLAY == 'true' }}
-        run: |
-          mkdir -p distribution/whatsnew
-          # Default language en-US
-          cp playstore_release_notes.txt distribution/whatsnew/whatsnew-en-US
-
-      - name: Upload AAB to Google Play Store
-        # NOTE: secrets.* cannot be used directly in `if:` — checked via job env.
-        if: ${{ env.UPLOAD_PLAY == 'true' && env.PLAY_JSON_KEY_PRESENT == 'true' }}
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_JSON_KEY }}
-          packageName: com.shrivatsav.cardamom
-          releaseFiles: dist/Release/v${{ steps.staging.outputs.version }}/Cardamom-v${{ steps.staging.outputs.version }}-release.aab
-          track: ${{ env.PLAY_TRACK }}
-          status: ${{ env.PLAY_STATUS }}
-          whatsNewDirectory: distribution/whatsnew

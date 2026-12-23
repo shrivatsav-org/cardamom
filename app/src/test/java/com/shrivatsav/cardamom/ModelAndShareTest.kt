@@ -124,4 +124,25 @@ class ModelAndShareTest {
         val details = Share.documentDetailsText(doc)
         assertEquals("Passport\nIssuer: Authority", details)
     }
+
+    @Test
+    fun testStageDecryptedFileForShareCopiesLegacyPlaintextIntoShareDir() {
+        val tmpRoot = java.nio.file.Files.createTempDirectory("share_stage_test").toFile()
+        try {
+            val cardsDir = java.io.File(tmpRoot, "cards").apply { mkdirs() }
+            val shareDir = java.io.File(tmpRoot, "cache/shared")
+            val src = java.io.File(cardsDir, "card_front.jpg")
+            val sampleBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3, 4)
+            src.writeBytes(sampleBytes)
+
+            val staged = Share.stageDecryptedFileForShare(shareDir, "Starbucks_front", src)
+            assertTrue(staged.exists())
+            assertEquals(shareDir.canonicalPath, staged.parentFile?.canonicalPath)
+            assertTrue(staged.name.startsWith("Starbucks_front_"))
+            assertTrue(staged.name.endsWith(".jpg"))
+            assertTrue(staged.readBytes().contentEquals(sampleBytes))
+        } finally {
+            tmpRoot.deleteRecursively()
+        }
+    }
 }

@@ -886,9 +886,11 @@ fun ShareScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val cards by vm.cards.collectAsState()
     val card = cards.firstOrNull { it.id == id }
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var sel by remember { mutableStateOf(0) }
     var include by remember { mutableStateOf(true) }
     var includeLinkData by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
 
     if (card == null) {
         LaunchedEffect(Unit) { onBack() }
@@ -940,28 +942,50 @@ fun ShareScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
             ) { includeLinkData = it }
         }
         Spacer(Modifier.height(20.dp))
-        PrimaryButton("Share", {
+        PrimaryButton(if (sharing) "Preparing..." else "Share", {
+            if (sharing) return@PrimaryButton
+            sharing = true
             val showData = includeLinkData && include && hasCode
             val details = Share.cardDetailsText(card)
             val title = card.name.ifBlank { card.category.ifBlank { "Card" } }
-            when (sel) {
-                0 -> {
-                    vm.external()
-                    val f = Share.imageFile(ctx, card, include && hasCode, showData)
-                    Share.send(ctx, f, "image/png", subject = title, text = details, chooserTitle = "Share card")
-                }
-                1 -> Share.saveToGallery(ctx, card, include && hasCode, showData)
-                3 -> {
-                    vm.external()
-                    val files = listOfNotNull(
-                        card.frontImagePath?.let { File(it) },
-                        card.backImagePath?.let { File(it) },
-                    ).filter { it.exists() }
-                    Share.sendMultiple(ctx, files, "image/*", subject = title, text = details, chooserTitle = "Share card photos")
-                }
-                else -> {
-                    vm.external()
-                    Share.send(ctx, Share.cardFile(ctx, card), "application/octet-stream", subject = title, text = details, chooserTitle = "Share card file")
+            scope.launch {
+                try {
+                    when (sel) {
+                        0 -> {
+                            val f = withContext(Dispatchers.IO) {
+                                Share.imageFile(ctx, card, include && hasCode, showData)
+                            }
+                            vm.external()
+                            Share.send(ctx, f, "image/png", subject = title, text = details, chooserTitle = "Share card")
+                        }
+                        1 -> {
+                            withContext(Dispatchers.IO) {
+                                Share.saveToGallery(ctx, card, include && hasCode, showData)
+                            }
+                        }
+                        3 -> {
+                            val files = withContext(Dispatchers.IO) {
+                                Share.scannedPhotoFiles(ctx, card)
+                            }
+                            if (files.isEmpty()) {
+                                Toast.makeText(ctx, "No scanned photos available to share", Toast.LENGTH_SHORT).show()
+                            } else {
+                                vm.external()
+                                Share.sendMultiple(ctx, files, "image/*", subject = title, text = details, chooserTitle = "Share card photos")
+                            }
+                        }
+                        else -> {
+                            val f = withContext(Dispatchers.IO) {
+                                Share.cardFile(ctx, card)
+                            }
+                            vm.external()
+                            Share.send(ctx, f, "application/octet-stream", subject = title, text = details, chooserTitle = "Share card file")
+                        }
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(ctx, "Couldn't share: ${e.message ?: "Unknown error"}", Toast.LENGTH_SHORT).show()
+                } finally {
+                    sharing = false
                 }
             }
         })

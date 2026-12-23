@@ -1,5 +1,6 @@
 package com.shrivatsav.cardamom
 
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -400,6 +401,27 @@ object Share {
         return f
     }
 
+    internal fun stageDecryptedFileForShare(shareDir: File, baseName: String, src: File): File {
+        shareDir.mkdirs()
+        val ext = src.extension.ifBlank { "jpg" }
+        val dest = File(shareDir, "${baseName}_${System.nanoTime()}.$ext")
+        dest.writeBytes(VaultCrypto.readDecryptedBytes(src))
+        return dest
+    }
+
+    /** Decrypts scanned front/back card photos into FileProvider-covered cache/shared/. */
+    fun scannedPhotoFiles(ctx: Context, card: WalletCard): List<File> {
+        val dir = shareDir(ctx)
+        val sides = listOfNotNull(
+            card.frontImagePath?.let { "front" to File(it) },
+            card.backImagePath?.let { "back" to File(it) },
+        )
+        return sides.mapNotNull { (side, src) ->
+            if (!src.exists()) null
+            else stageDecryptedFileForShare(dir, "${safe(card.name)}_$side", src)
+        }
+    }
+
     fun send(
         ctx: Context,
         f: File,
@@ -408,15 +430,20 @@ object Share {
         text: String? = null,
         chooserTitle: String = "Share card",
     ) {
-        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
-        val i = Intent(Intent.ACTION_SEND).apply {
-            type = mime
-            putExtra(Intent.EXTRA_STREAM, uri)
-            if (!subject.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, subject)
-            if (!text.isNullOrBlank()) putExtra(Intent.EXTRA_TEXT, text)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri(null, uri)
+                if (!subject.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, subject)
+                if (!text.isNullOrBlank()) putExtra(Intent.EXTRA_TEXT, text)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startActivity(Intent.createChooser(i, chooserTitle))
+        } catch (e: Exception) {
+            Toast.makeText(ctx, "Couldn't share file: ${e.message ?: "Unknown error"}", Toast.LENGTH_SHORT).show()
         }
-        ctx.startActivity(Intent.createChooser(i, chooserTitle))
     }
 
     fun sendMultiple(
@@ -432,15 +459,22 @@ object Share {
             send(ctx, files[0], mime, subject, text, chooserTitle)
             return
         }
-        val uris = ArrayList(files.map { FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", it) })
-        val i = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-            type = mime
-            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-            if (!subject.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, subject)
-            if (!text.isNullOrBlank()) putExtra(Intent.EXTRA_TEXT, text)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            val uris = ArrayList(files.map { FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", it) })
+            val i = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = mime
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                clipData = ClipData.newRawUri(null, uris[0]).apply {
+                    for (idx in 1 until uris.size) addItem(ClipData.Item(uris[idx]))
+                }
+                if (!subject.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, subject)
+                if (!text.isNullOrBlank()) putExtra(Intent.EXTRA_TEXT, text)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startActivity(Intent.createChooser(i, chooserTitle))
+        } catch (e: Exception) {
+            Toast.makeText(ctx, "Couldn't share files: ${e.message ?: "Unknown error"}", Toast.LENGTH_SHORT).show()
         }
-        ctx.startActivity(Intent.createChooser(i, chooserTitle))
     }
 
     fun documentPdfFile(ctx: Context, doc: WalletDocument): File {
@@ -574,31 +608,35 @@ object Share {
     }
 
     fun saveToGallery(ctx: Context, card: WalletCard, includeCode: Boolean, includeCodeText: Boolean = false) {
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "cardamom_${safe(card.name)}.png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
             put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Cardamom")
         }
         val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        if (uri == null) { Toast.makeText(ctx, "Couldn't save the image", Toast.LENGTH_SHORT).show(); return }
+        if (uri == null) {
+            mainHandler.post { Toast.makeText(ctx, "Couldn't save the image", Toast.LENGTH_SHORT).show() }
+            return
+        }
         ctx.contentResolver.openOutputStream(uri)?.use { render(ctx, card, includeCode, includeCodeText).compress(Bitmap.CompressFormat.PNG, 100, it) }
-        Toast.makeText(ctx, "Saved to Pictures/Cardamom", Toast.LENGTH_SHORT).show()
+        mainHandler.post { Toast.makeText(ctx, "Saved to Pictures/Cardamom", Toast.LENGTH_SHORT).show() }
     }
 
     fun openOriginal(ctx: Context, c: WalletCard) {
         val p = c.originalPath ?: return
-        // Vault originals are encrypted at rest: decrypt to a private cache
-        // temp file for the external viewer (cache/shared is FileProvider-covered).
-        val shareFile = try {
+        try {
             val src = File(p)
-            if (VaultCrypto.isEncryptedFile(src)) {
-                val tmp = File(shareDir(ctx), "open_${System.nanoTime()}_${src.name}")
-                tmp.writeBytes(VaultCrypto.readDecryptedBytes(src))
-                tmp
-            } else src
-        } catch (_: Exception) { File(p) }
-        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", shareFile)
-        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, c.originalMime ?: "*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        try { ctx.startActivity(i) } catch (e: Exception) { Toast.makeText(ctx, "No app can open this file", Toast.LENGTH_SHORT).show() }
+            // Vault originals are encrypted at rest: decrypt to cache/shared/
+            // (FileProvider-covered) for the external viewer.
+            val shareFile = stageDecryptedFileForShare(shareDir(ctx), "open", src)
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", shareFile)
+            val i = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, c.originalMime ?: "*/*")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ctx.startActivity(i)
+        } catch (_: Exception) {
+            Toast.makeText(ctx, "No app can open this file", Toast.LENGTH_SHORT).show()
+        }
     }
 }

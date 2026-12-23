@@ -121,12 +121,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var showDonationModal by mutableStateOf(false)
 
     /** Set before launching a system picker / share sheet so leaving the app doesn't re-lock it. */
-    private var skipNextLock = false
+    private var externalRequestAtMs: Long = -1L
     private var ignoringExternalCycle = false
-    fun external() { skipNextLock = true }
+
+    private fun consumeValidExternalSkip(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val requestedAt = externalRequestAtMs
+        externalRequestAtMs = -1L
+        return requestedAt >= 0L && (nowMs - requestedAt) in 0L..EXTERNAL_SKIP_TIMEOUT_MS
+    }
+
+    fun external() {
+        externalRequestAtMs = System.currentTimeMillis()
+    }
+
     fun lockNow() {
-        if (skipNextLock) {
-            skipNextLock = false
+        if (consumeValidExternalSkip()) {
             ignoringExternalCycle = true
             return
         }
@@ -134,27 +143,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onBackground() {
-        backgroundTimestamp = System.currentTimeMillis()
-        if (skipNextLock) {
-            skipNextLock = false
+        val now = System.currentTimeMillis()
+        backgroundTimestamp = now
+        if (consumeValidExternalSkip(now)) {
             ignoringExternalCycle = true
             return
         }
+        ignoringExternalCycle = false
         if (lockTimeout == LockTimeout.IMMEDIATELY) {
             lockNow()
         }
     }
 
     fun onForeground() {
-        if (ignoringExternalCycle || skipNextLock) {
+        val now = System.currentTimeMillis()
+        if (ignoringExternalCycle || consumeValidExternalSkip(now)) {
             ignoringExternalCycle = false
-            skipNextLock = false
             backgroundTimestamp = 0L
             checkPeriodicSupportPrompt()
             return
         }
         if (lockEnabled && onboarded && !locked && backgroundTimestamp > 0L) {
-            val elapsedSec = (System.currentTimeMillis() - backgroundTimestamp) / 1000
+            val elapsedSec = (now - backgroundTimestamp) / 1000
             if (elapsedSec >= lockTimeout.seconds) {
                 locked = true
             }
@@ -632,5 +642,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         /** 75 days in milliseconds (between 2 and 3 months) */
         const val SUPPORT_INTERVAL_MS = 75L * 24 * 60 * 60 * 1000L
+        const val EXTERNAL_SKIP_TIMEOUT_MS = 5_000L
     }
 }

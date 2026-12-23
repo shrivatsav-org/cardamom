@@ -1,6 +1,7 @@
-Cardamom v1.0.21: Fixed sharing scanned card photos and improved share reliability
+Cardamom v1.0.21: Offline-first loyalty card and document wallet
 
-- Fixed a crash when sharing scanned front and back card photos
-- Decrypted scanned card photos securely to temporary share cache before opening the share sheet
-- Moved share image, gallery save, and card export preparation off the main thread
-- Guarded share sheet launches with clear error messages instead of crashing
+- Added interactive 3D loyalty cards with automatic barcode and QR extraction
+- Added on-device text auto-fill or fully manual entry with zero servers
+- Added encrypted multi-page document scanner with edge detection
+- Added imports from Catima, zCard, .pkpass files, and encrypted backups
+- Protected your vault locally with hardware-backed encryption and app lock

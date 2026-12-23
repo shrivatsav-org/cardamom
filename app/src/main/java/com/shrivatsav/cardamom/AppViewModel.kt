@@ -647,37 +647,78 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addPagesToDraftDoc(newUris: List<Uri>) {
-        val cur = draftDoc ?: return
+        if (newUris.isEmpty()) return
+        val initialDoc = draftDoc ?: return
+        val docId = initialDoc.id
         viewModelScope.launch {
-            val ctx = getApplication<Application>()
-            val docDir = Files.dir(ctx, "documents")
-            val newPaths = mutableListOf<String>()
-            var nextIndex = cur.pagePaths.size
-            withContext(Dispatchers.IO) {
-                newUris.forEach { uri ->
-                    val stream = DocumentEngine.openUriStream(ctx, uri)
-                    if (stream != null) {
-                        val temp = java.io.File(docDir, "temp_add_${java.util.UUID.randomUUID()}")
-                        stream.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
-                        val pages = DocumentEngine.renderFilePages(temp)
-                        temp.delete()
-                        for (bmp in pages) {
-                            val dest = java.io.File(docDir, "doc_${cur.id}_page_$nextIndex.jpg")
-                            VaultCrypto.compressEncryptedBitmap(dest, bmp, android.graphics.Bitmap.CompressFormat.JPEG, 90)
-                            newPaths.add(dest.absolutePath)
-                            nextIndex++
+            busyText = "Adding pages..."
+            try {
+                val ctx = getApplication<Application>()
+                val docDir = Files.dir(ctx, "documents")
+                val newPaths = withContext(Dispatchers.IO) {
+                    val created = mutableListOf<String>()
+                    try {
+                        newUris.forEach { uri ->
+                            val stream = DocumentEngine.openUriStream(ctx, uri)
+                                ?: throw java.io.IOException("Could not open selected page")
+                            val temp = java.io.File(docDir, "temp_add_${java.util.UUID.randomUUID()}")
+                            val pages = try {
+                                stream.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+                                DocumentEngine.renderFilePages(temp)
+                            } finally {
+                                runCatching { temp.delete() }
+                            }
+                            try {
+                                for (bmp in pages) {
+                                    val dest = java.io.File(docDir, "doc_${docId}_page_${java.util.UUID.randomUUID()}.jpg")
+                                    VaultCrypto.compressEncryptedBitmap(dest, bmp, android.graphics.Bitmap.CompressFormat.JPEG, 90)
+                                    created.add(dest.absolutePath)
+                                }
+                            } finally {
+                                pages.forEach { runCatching { it.recycle() } }
+                            }
                         }
+                        created
+                    } catch (e: Exception) {
+                        created.forEach { runCatching { java.io.File(it).delete() } }
+                        throw e
                     }
                 }
-            }
-            if (newPaths.isNotEmpty()) {
-                val updatedPaths = cur.pagePaths + newPaths
-                val totalSize = updatedPaths.sumOf { java.io.File(it).length() }
-                draftDoc = cur.copy(
-                    pagePaths = updatedPaths,
-                    pageCount = updatedPaths.size,
-                    fileSize = totalSize,
-                )
+                if (newPaths.isNotEmpty()) {
+                    val latest = draftDoc
+                    if (latest == null || latest.id != docId) {
+                        withContext(Dispatchers.IO) {
+                            newPaths.forEach { runCatching { java.io.File(it).delete() } }
+                        }
+                        return@launch
+                    }
+                    val mergedPaths = latest.pagePaths + newPaths
+                    val totalSize = withContext(Dispatchers.IO) {
+                        mergedPaths.sumOf { java.io.File(it).length() }
+                    }
+                    val latestAfterSize = draftDoc
+                    if (latestAfterSize == null || latestAfterSize.id != docId) {
+                        withContext(Dispatchers.IO) {
+                            newPaths.forEach { runCatching { java.io.File(it).delete() } }
+                        }
+                        return@launch
+                    }
+                    val finalPaths = latestAfterSize.pagePaths + newPaths
+                    draftDoc = latestAfterSize.copy(
+                        uriPath = latestAfterSize.uriPath.ifBlank { finalPaths.firstOrNull() ?: "" },
+                        pagePaths = finalPaths,
+                        pageCount = finalPaths.size.coerceAtLeast(1),
+                        fileSize = totalSize,
+                    )
+                }
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(
+                    getApplication<Application>(),
+                    "Failed to add pages: ${e.message ?: "Unknown error"}",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            } finally {
+                busyText = null
             }
         }
     }

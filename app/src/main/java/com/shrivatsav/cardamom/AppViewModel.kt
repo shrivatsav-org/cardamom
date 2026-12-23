@@ -15,57 +15,69 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = CardRepository(app)
     private val prefs = Prefs(app)
 
+    private val settingsManager = AppSettingsManager(app, prefs, viewModelScope)
+    private val lockManager = AppLockManager(PrefsLockSettingsStore(prefs), isOnboarded = { settingsManager.onboarded })
+
     val cards = repo.cards
     private val docRepo = DocumentRepository(app)
     val documents = docRepo.documents
     var draftDoc by mutableStateOf<WalletDocument?>(null)
     private val pendingRemovedDraftDocPaths = mutableSetOf<String>()
-    var homeTab by mutableStateOf(0)
-    var pinnedCardId by mutableStateOf(prefs.pinnedCardId)
-    var pinnedDocId by mutableStateOf(prefs.pinnedDocId)
-    var keepPinnedExpanded by mutableStateOf(prefs.keepPinnedExpanded)
+
+    var onboarded: Boolean
+        get() = settingsManager.onboarded
+        set(value) { settingsManager.onboarded = value }
+    var homeTab: Int
+        get() = settingsManager.homeTab
+        set(value) { settingsManager.homeTab = value }
+    var pinnedCardId: String?
+        get() = settingsManager.pinnedCardId
+        set(value) { settingsManager.pinnedCardId = value }
+    var pinnedDocId: String?
+        get() = settingsManager.pinnedDocId
+        set(value) { settingsManager.pinnedDocId = value }
+    var keepPinnedExpanded: Boolean
+        get() = settingsManager.keepPinnedExpanded
+        set(value) { settingsManager.keepPinnedExpanded = value }
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
-            AiModelManager.initStatus(app)
-        }
+        settingsManager.initModelStatus()
     }
 
-    var onboarded by mutableStateOf(prefs.onboarded)
-    private val lockManager = AppLockManager(PrefsLockSettingsStore(prefs), isOnboarded = { onboarded })
-
-    val aiModelStatus = AiModelManager.status
-    val isAiModelReady: Boolean get() = aiModelStatus.value is AiModelStatus.Ready
-    var aiModelSkipped by mutableStateOf(prefs.aiModelSkipped)
-    var pendingUserName by mutableStateOf(prefs.userName)
+    val aiModelStatus = settingsManager.aiModelStatus
+    val isAiModelReady: Boolean get() = settingsManager.isAiModelReady
+    var aiModelSkipped: Boolean
+        get() = settingsManager.aiModelSkipped
+        set(value) { settingsManager.aiModelSkipped = value }
+    var pendingUserName: String
+        get() = settingsManager.pendingUserName
+        set(value) { settingsManager.pendingUserName = value }
     var pendingLock: Boolean
         get() = lockManager.pendingLock
         set(value) { lockManager.pendingLock = value }
-    var pendingAvatarPath by mutableStateOf(prefs.userAvatarPath)
-    var currentScriptPack by mutableStateOf(ModelScriptPack.fromId(prefs.aiModelScript))
+    var pendingAvatarPath: String?
+        get() = settingsManager.pendingAvatarPath
+        set(value) { settingsManager.pendingAvatarPath = value }
+    var currentScriptPack: ModelScriptPack
+        get() = settingsManager.currentScriptPack
+        set(value) { settingsManager.currentScriptPack = value }
 
-    fun setScriptPack(pack: ModelScriptPack) {
-        currentScriptPack = pack
-        prefs.aiModelScript = pack.id
-    }
-    var currentOcrEngine by mutableStateOf(AppOcrEngine.fromId(prefs.ocrEngine))
-    var aiOcrEnabled by mutableStateOf(prefs.aiOcrEnabled)
-    var autoExtractBarcode by mutableStateOf(prefs.autoExtractBarcode)
+    fun setScriptPack(pack: ModelScriptPack) = settingsManager.setScriptPack(pack)
+    var currentOcrEngine: AppOcrEngine
+        get() = settingsManager.currentOcrEngine
+        set(value) { settingsManager.currentOcrEngine = value }
+    var aiOcrEnabled: Boolean
+        get() = settingsManager.aiOcrEnabled
+        set(value) { settingsManager.aiOcrEnabled = value }
+    var autoExtractBarcode: Boolean
+        get() = settingsManager.autoExtractBarcode
+        set(value) { settingsManager.autoExtractBarcode = value }
 
-    fun setOcrEngine(engine: AppOcrEngine) {
-        currentOcrEngine = engine
-        prefs.ocrEngine = engine.id
-    }
+    fun setOcrEngine(engine: AppOcrEngine) = settingsManager.setOcrEngine(engine)
 
-    fun updateAiOcrEnabled(enabled: Boolean) {
-        aiOcrEnabled = enabled
-        prefs.aiOcrEnabled = enabled
-    }
+    fun updateAiOcrEnabled(enabled: Boolean) = settingsManager.updateAiOcrEnabled(enabled)
 
-    fun updateAutoExtractBarcode(enabled: Boolean) {
-        autoExtractBarcode = enabled
-        prefs.autoExtractBarcode = enabled
-    }
+    fun updateAutoExtractBarcode(enabled: Boolean) = settingsManager.updateAutoExtractBarcode(enabled)
 
     fun setPendingSecurity(lock: Boolean) = lockManager.setPendingSecurity(lock)
 
@@ -75,60 +87,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setPendingProfile(name: String, lock: Boolean, avatar: String?) {
-        pendingUserName = name
-        pendingAvatarPath = avatar
-        userName = name
+        settingsManager.setPendingProfile(name, avatar)
         lockManager.setPendingSecurity(lock)
-        userAvatarPath = avatar
     }
 
-    fun skipAiModel() {
-        aiModelSkipped = true
-        prefs.aiModelSkipped = true
-    }
+    fun skipAiModel() = settingsManager.skipAiModel()
 
-    fun downloadAiModel(simulatedDelay: Boolean = true) {
-        viewModelScope.launch {
-            AiModelManager.downloadModel(getApplication(), simulatedDelay = simulatedDelay)
-        }
-    }
+    fun downloadAiModel(simulatedDelay: Boolean = true) = settingsManager.downloadAiModel(simulatedDelay)
 
-    fun cancelAiModelDownload() {
-        AiModelManager.cancelDownload()
-    }
+    fun cancelAiModelDownload() = settingsManager.cancelAiModelDownload()
 
-    fun deleteAiModel() {
-        viewModelScope.launch(Dispatchers.IO) {
-            AiModelManager.deleteModel(getApplication())
-        }
-    }
+    fun deleteAiModel() = settingsManager.deleteAiModel()
 
-
-    var userName by mutableStateOf(prefs.userName)
-    var userAvatarPath by mutableStateOf(prefs.userAvatarPath)
+    var userName: String
+        get() = settingsManager.userName
+        set(value) { settingsManager.userName = value }
+    var userAvatarPath: String?
+        get() = settingsManager.userAvatarPath
+        set(value) { settingsManager.userAvatarPath = value }
     var lockEnabled: Boolean
         get() = lockManager.lockEnabled
         set(value) { lockManager.lockEnabled = value }
-    var illustrations by mutableStateOf(prefs.illustrations)
-    var fetchLogos by mutableStateOf(prefs.fetchLogos)
-    var lastBackup by mutableStateOf(prefs.lastBackup)
+    var illustrations: Boolean
+        get() = settingsManager.illustrations
+        set(value) { settingsManager.illustrations = value }
+    var fetchLogos: Boolean
+        get() = settingsManager.fetchLogos
+        set(value) { settingsManager.fetchLogos = value }
+    var lastBackup: Long
+        get() = settingsManager.lastBackup
+        set(value) { settingsManager.lastBackup = value }
     var locked: Boolean
         get() = lockManager.locked
         set(value) { lockManager.locked = value }
-    var theme by mutableStateOf(runCatching { AppTheme.valueOf(prefs.theme) }.getOrDefault(AppTheme.SYSTEM))
+    var theme: AppTheme
+        get() = settingsManager.theme
+        set(value) { settingsManager.theme = value }
     var lockTimeout: LockTimeout
         get() = lockManager.lockTimeout
         set(value) { lockManager.lockTimeout = value }
     var screenSecurity: Boolean
         get() = lockManager.screenSecurity
         set(value) { lockManager.screenSecurity = value }
-    var quickActions by mutableStateOf(prefs.quickActions)
+    var quickActions: Set<String>
+        get() = settingsManager.quickActions
+        set(value) { settingsManager.quickActions = value }
 
     var draft by mutableStateOf<WalletCard?>(null)
     var detected by mutableStateOf<Detected?>(null)
     var busyText by mutableStateOf<String?>(null)
-    var showPeriodicSupportModal by mutableStateOf(false)
-    var showDonationModal by mutableStateOf(false)
+    var showPeriodicSupportModal: Boolean
+        get() = settingsManager.showPeriodicSupportModal
+        set(value) { settingsManager.showPeriodicSupportModal = value }
+    var showDonationModal: Boolean
+        get() = settingsManager.showDonationModal
+        set(value) { settingsManager.showDonationModal = value }
 
     fun external() = lockManager.external()
 
@@ -144,37 +157,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         super.onCleared()
     }
-    fun checkPeriodicSupportPrompt() {
-        if (!onboarded || locked) return
-        val now = System.currentTimeMillis()
-        val last = prefs.lastSupportPromptTime
-        if (last == 0L) {
-            prefs.lastSupportPromptTime = now
-            return
-        }
-        if (now - last >= SUPPORT_INTERVAL_MS) {
-            showPeriodicSupportModal = true
-        }
-    }
+    fun checkPeriodicSupportPrompt() = settingsManager.checkPeriodicSupportPrompt(locked)
 
-    fun dismissPeriodicSupportModal() {
-        showPeriodicSupportModal = false
-        prefs.lastSupportPromptTime = System.currentTimeMillis()
-    }
+    fun dismissPeriodicSupportModal() = settingsManager.dismissPeriodicSupportModal()
 
-    fun openDonationFromSupportModal() {
-        showPeriodicSupportModal = false
-        prefs.lastSupportPromptTime = System.currentTimeMillis()
-        showDonationModal = true
-    }
+    fun openDonationFromSupportModal() = settingsManager.openDonationFromSupportModal()
 
 
     fun card(id: String): WalletCard? = cards.value.firstOrNull { it.id == id }
     fun save(c: WalletCard) = repo.upsert(c)
     fun delete(id: String) {
         if (pinnedCardId == id) {
-            pinnedCardId = null
-            prefs.pinnedCardId = null
+            settingsManager.updatePinnedCardId(null)
         }
         pendingDeletedCard = repo.delete(id)
     }
@@ -197,8 +191,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun togglePinCard(id: String) {
         val newPinned = if (pinnedCardId == id) null else id
-        pinnedCardId = newPinned
-        prefs.pinnedCardId = newPinned
+        settingsManager.updatePinnedCardId(newPinned)
         val updated = cards.value.map { it.copy(isPinned = (it.id == newPinned)) }
         repo.saveAll(updated)
     }
@@ -215,8 +208,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun deleteDoc(id: String) {
         if (pinnedDocId == id) {
-            pinnedDocId = null
-            prefs.pinnedDocId = null
+            settingsManager.updatePinnedDocId(null)
         }
         pendingDeletedDoc = docRepo.delete(id)
     }
@@ -229,30 +221,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun wipeAllData() {
         val app = getApplication<Application>()
-        AiModelManager.cancelDownload()
+        settingsManager.cancelAiModelDownload()
         repo.clearMemory()
         docRepo.clearMemory()
 
         // Reset all in-memory state immediately so the app behaves like a fresh install without restart.
-        homeTab = 0
-        pinnedCardId = null
-        pinnedDocId = null
-        keepPinnedExpanded = true
-        aiModelSkipped = false
-        pendingUserName = ""
-        pendingAvatarPath = null
-        currentScriptPack = ModelScriptPack.DEVANAGARI_INDIC
-        currentOcrEngine = AppOcrEngine.MLKIT
-        aiOcrEnabled = true
-        autoExtractBarcode = true
-        onboarded = false
-        userName = ""
-        userAvatarPath = null
-        illustrations = true
-        fetchLogos = true
-        lastBackup = 0L
-        theme = AppTheme.SYSTEM
-        quickActions = setOf("pin", "edit", "share", "delete")
+        settingsManager.reset()
         lockManager.reset()
         draft = null
         detected = null
@@ -261,8 +235,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         busyText = null
         pendingDeletedCard = null
         pendingDeletedDoc = null
-        showPeriodicSupportModal = false
-        showDonationModal = false
 
         VaultIo.enqueue {
             runCatching {
@@ -286,52 +258,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun togglePinDoc(id: String) {
         val newPinned = if (pinnedDocId == id) null else id
-        pinnedDocId = newPinned
-        prefs.pinnedDocId = newPinned
+        settingsManager.updatePinnedDocId(newPinned)
         val updated = documents.value.map { it.copy(isPinned = (it.id == newPinned)) }
         docRepo.saveAll(updated)
     }
 
     fun finishOnboarding(name: String = pendingUserName, lock: Boolean = pendingLock, avatarPath: String? = pendingAvatarPath) {
-        val finalName = name.ifBlank { pendingUserName }
-        userName = finalName; prefs.userName = finalName
+        settingsManager.finishOnboarding(name, avatarPath)
         lockManager.applyOnboardingLock(lock)
-        userAvatarPath = avatarPath; prefs.userAvatarPath = avatarPath
-        onboarded = true; prefs.onboarded = true
-        if (prefs.lastSupportPromptTime == 0L) {
-            prefs.lastSupportPromptTime = System.currentTimeMillis()
-        }
     }
 
-    fun rename(name: String) { userName = name; prefs.userName = name }
+    fun rename(name: String) = settingsManager.rename(name)
     fun setLock(v: Boolean) = lockManager.setLock(v)
-    fun updateIllustrations(v: Boolean) { illustrations = v; prefs.illustrations = v }
-    fun updateFetchLogos(v: Boolean) { fetchLogos = v; prefs.fetchLogos = v }
-    fun updateKeepPinnedExpanded(v: Boolean) { keepPinnedExpanded = v; prefs.keepPinnedExpanded = v }
-    fun markBackup() { lastBackup = System.currentTimeMillis(); prefs.lastBackup = lastBackup }
-    fun setAvatar(path: String?) {
-        userAvatarPath = path
-        prefs.userAvatarPath = path
-    }
+    fun updateIllustrations(v: Boolean) = settingsManager.updateIllustrations(v)
+    fun updateFetchLogos(v: Boolean) = settingsManager.updateFetchLogos(v)
+    fun updateKeepPinnedExpanded(v: Boolean) = settingsManager.updateKeepPinnedExpanded(v)
+    fun markBackup() = settingsManager.markBackup()
+    fun setAvatar(path: String?) = settingsManager.setAvatar(path)
 
-    fun updateTheme(t: AppTheme) {
-        theme = t
-        prefs.theme = t.name
-    }
+    fun updateTheme(t: AppTheme) = settingsManager.updateTheme(t)
 
     fun updateLockTimeout(t: LockTimeout) = lockManager.updateLockTimeout(t)
 
     fun updateScreenSecurity(v: Boolean) = lockManager.updateScreenSecurity(v)
-    fun toggleQuickAction(id: String) {
-        val current = quickActions.toMutableSet()
-        if (current.contains(id)) {
-            if (current.size > 1) current.remove(id)
-        } else {
-            current.add(id)
-        }
-        quickActions = current
-        prefs.quickActions = current
-    }
+    fun toggleQuickAction(id: String) = settingsManager.toggleQuickAction(id)
 
     fun importCards(list: List<WalletCard>): Int {
         val existing = cards.value
@@ -351,8 +301,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         if (newPinnedId != pinnedCardId) {
-            pinnedCardId = newPinnedId
-            prefs.pinnedCardId = newPinnedId
+            settingsManager.updatePinnedCardId(newPinnedId)
         }
         repo.saveAll(normalizedFresh.reversed() + existing)
         return fresh.size
@@ -377,8 +326,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         if (newPinnedId != pinnedDocId) {
-            pinnedDocId = newPinnedId
-            prefs.pinnedDocId = newPinnedId
+            settingsManager.updatePinnedDocId(newPinnedId)
         }
         docRepo.saveAll(normalizedFresh.reversed() + existing)
         return fresh.size
@@ -696,7 +644,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         /** 75 days in milliseconds (between 2 and 3 months) */
-        const val SUPPORT_INTERVAL_MS = 75L * 24 * 60 * 60 * 1000L
+        const val SUPPORT_INTERVAL_MS = AppSettingsManager.SUPPORT_INTERVAL_MS
         const val EXTERNAL_SKIP_TIMEOUT_MS = AppLockManager.EXTERNAL_SKIP_TIMEOUT_MS
     }
 }

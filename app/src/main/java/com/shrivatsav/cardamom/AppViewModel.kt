@@ -2,6 +2,7 @@ package com.shrivatsav.cardamom
 
 import android.app.Application
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -113,7 +114,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
     var screenSecurity by mutableStateOf(prefs.screenSecurity)
     var quickActions by mutableStateOf(prefs.quickActions)
-    private var backgroundTimestamp: Long = 0L
+    private var backgroundTimestamp: Long = -1L
 
     var draft by mutableStateOf<WalletCard?>(null)
     var detected by mutableStateOf<Detected?>(null)
@@ -121,18 +122,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var showPeriodicSupportModal by mutableStateOf(false)
     var showDonationModal by mutableStateOf(false)
 
+    internal var elapsedClock: () -> Long = { SystemClock.elapsedRealtime() }
+
     /** Set before launching a system picker / share sheet so leaving the app doesn't re-lock it. */
     private var externalRequestAtMs: Long = -1L
     private var ignoringExternalCycle = false
 
-    private fun consumeValidExternalSkip(nowMs: Long = System.currentTimeMillis()): Boolean {
+    private fun consumeValidExternalSkip(nowMs: Long = elapsedClock()): Boolean {
         val requestedAt = externalRequestAtMs
         externalRequestAtMs = -1L
         return requestedAt >= 0L && (nowMs - requestedAt) in 0L..EXTERNAL_SKIP_TIMEOUT_MS
     }
 
     fun external() {
-        externalRequestAtMs = System.currentTimeMillis()
+        externalRequestAtMs = elapsedClock()
     }
 
     fun lockNow() {
@@ -144,7 +147,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onBackground() {
-        val now = System.currentTimeMillis()
+        val now = elapsedClock()
         backgroundTimestamp = now
         if (consumeValidExternalSkip(now)) {
             ignoringExternalCycle = true
@@ -157,19 +160,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onForeground() {
-        val now = System.currentTimeMillis()
+        val now = elapsedClock()
         if (ignoringExternalCycle || consumeValidExternalSkip(now)) {
             ignoringExternalCycle = false
-            backgroundTimestamp = 0L
+            backgroundTimestamp = -1L
             checkPeriodicSupportPrompt()
             return
         }
-        if (lockEnabled && onboarded && !locked && backgroundTimestamp > 0L) {
+        if (lockEnabled && onboarded && !locked && backgroundTimestamp >= 0L) {
             val elapsedSec = (now - backgroundTimestamp) / 1000
             if (elapsedSec >= lockTimeout.seconds) {
                 locked = true
             }
         }
+        backgroundTimestamp = -1L
         checkPeriodicSupportPrompt()
     }
 
@@ -316,7 +320,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         lockTimeout = LockTimeout.IMMEDIATELY
         screenSecurity = false
         quickActions = setOf("pin", "edit", "share", "delete")
-        backgroundTimestamp = 0L
+        backgroundTimestamp = -1L
         externalRequestAtMs = -1L
         ignoringExternalCycle = false
         draft = null

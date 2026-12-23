@@ -27,8 +27,9 @@ usage() {
   cat <<'USAGE'
 Usage: build_artifacts.sh [release|debug] [--bump none|patch|minor|major] [--skip-tests] [--generate-notes] [--publish]
 
-  Release builds produce ABI split APKs (arm64-v8a, armeabi-v7a, x86_64, x86,
-  universal) plus a signed AAB. Debug builds produce split APKs only.
+  Release and debug builds produce ABI split APKs (arm64-v8a, armeabi-v7a,
+  x86_64, x86, universal). Use Gradle `bundleRelease -PsplitApks=false` to
+  build an AAB separately.
   --variant/--platform is accepted for backwards compatibility but ignored.
 
   --bump <component>   How to change versionName before building. Default: 'patch'.
@@ -235,16 +236,11 @@ echo "=== Validating Release Notes ==="
 validate_notes "$NOTES_SRC" "$NOTES_MAX_CHARS"
 echo ""
 
-# Step 4: Gradle Builds (single variant: APK splits + optional AAB)
+# Step 4: Gradle Builds (ABI split APKs)
 if [[ "$BUILD_TYPE" == "release" ]]; then
   echo "=== Building Release Split APKs ==="
   run_gradle assembleRelease -PsplitApks=true -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
   echo "[OK] Release split APKs built successfully."
-  echo ""
-
-  echo "=== Building Release App Bundle (AAB) ==="
-  run_gradle bundleRelease -PsplitApks=false -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
-  echo "[OK] Release App Bundle built successfully."
   echo ""
 else
   echo "=== Building Debug Split APKs ==="
@@ -275,18 +271,6 @@ for abi in arm64-v8a armeabi-v7a x86_64 x86 universal; do
     ARTIFACT_JSONS+=("    { \"abi\": \"$abi\", \"file\": \"$DST_NAME\", \"sha256\": \"$SHA\" }")
   fi
 done
-
-if [[ "$BUILD_TYPE" == "release" ]]; then
-  SRC_AAB="$ROOT_DIR/app/build/outputs/bundle/release/app-release.aab"
-  DST_AAB_NAME="Cardamom-v$NEXT_VER-release.aab"
-  DST_AAB="$OUT_ROOT/$DST_AAB_NAME"
-  if [[ -f "$SRC_AAB" ]]; then
-    cp "$SRC_AAB" "$DST_AAB"
-    AAB_SHA="$(get_sha256 "$DST_AAB")"
-    CHECKSUMS+=("$AAB_SHA  $DST_AAB_NAME")
-    TABLE_ROWS+=$'\n'"| \`aab\` | $DST_AAB_NAME | $(du -h "$DST_AAB" | awk '{print $1}') | \`$AAB_SHA\` |"
-  fi
-fi
 
 if (( ${#CHECKSUMS[@]} > 0 )); then
   printf "%s\n" "${CHECKSUMS[@]}" > "$OUT_ROOT/SHA256SUMS.txt"

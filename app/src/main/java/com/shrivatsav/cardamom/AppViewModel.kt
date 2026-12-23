@@ -27,11 +27,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var keepPinnedExpanded by mutableStateOf(prefs.keepPinnedExpanded)
 
     init {
-        AiModelManager.initStatus(app)
+        viewModelScope.launch(Dispatchers.IO) {
+            AiModelManager.initStatus(app)
+        }
     }
 
     val aiModelStatus = AiModelManager.status
-    val isAiModelReady: Boolean get() = AiModelManager.isModelReady(getApplication())
+    val isAiModelReady: Boolean get() = aiModelStatus.value is AiModelStatus.Ready
     var aiModelSkipped by mutableStateOf(prefs.aiModelSkipped)
     var pendingUserName by mutableStateOf(prefs.userName)
     var pendingLock by mutableStateOf(prefs.lockEnabled)
@@ -96,7 +98,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteAiModel() {
-        AiModelManager.deleteModel(getApplication())
+        viewModelScope.launch(Dispatchers.IO) {
+            AiModelManager.deleteModel(getApplication())
+        }
     }
 
 
@@ -264,38 +268,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * uninstall alone should not be the only way to erase your data.
      */
     fun wipeAllData() {
-        // Delete per-item files first (repo.delete removes files per item),
-        // then clear the encrypted records themselves.
-        cards.value.map { it.id }.toList().forEach { runCatching { repo.delete(it) } }
-        documents.value.map { it.id }.toList().forEach { runCatching { docRepo.delete(it) } }
-        repo.saveAll(emptyList())
-        docRepo.saveAll(emptyList())
-        // Belt-and-braces: remove any orphaned files left in app storage,
-        // including the undo trash (wipe must be a true erase, not a move).
-        runCatching {
-            val dir = getApplication<Application>().filesDir
-            dir.listFiles()?.forEach { f ->
-                if (f.isDirectory) f.deleteRecursively() else f.delete()
-            }
-        }
-        // Reset preferences (onboarding, pins, lock).
-        // Includes the EncryptedSharedPreferences file ("cardamom_secure").
-        runCatching {
-            prefs.clearAll()
-            getApplication<Application>()
-                .getSharedPreferences("cardamom", android.content.Context.MODE_PRIVATE)
-                .edit().clear().commit()
-            getApplication<Application>()
-                .getSharedPreferences("cardamom_secure", android.content.Context.MODE_PRIVATE)
-                .edit().clear().commit()
-            getApplication<Application>()
-                .getSharedPreferences("cardamom_widgets", android.content.Context.MODE_PRIVATE)
-                .edit().clear().commit()
-        }
+        val app = getApplication<Application>()
         AiModelManager.cancelDownload()
-        AiModelManager.initStatus(getApplication())
+        repo.clearMemory()
+        docRepo.clearMemory()
 
-        // Reset all in-memory state so the app behaves like a fresh install without restart.
+        // Reset all in-memory state immediately so the app behaves like a fresh install without restart.
         homeTab = 0
         pinnedCardId = null
         pinnedDocId = null
@@ -332,6 +310,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         pendingDeletedDoc = null
         showPeriodicSupportModal = false
         showDonationModal = false
+
+        VaultIo.enqueue {
+            runCatching {
+                app.filesDir.listFiles()?.forEach { f ->
+                    if (f.isDirectory) f.deleteRecursively() else f.delete()
+                }
+            }
+            runCatching {
+                prefs.clearAll()
+                app.getSharedPreferences("cardamom", android.content.Context.MODE_PRIVATE)
+                    .edit().clear().commit()
+                app.getSharedPreferences("cardamom_secure", android.content.Context.MODE_PRIVATE)
+                    .edit().clear().commit()
+                app.getSharedPreferences("cardamom_widgets", android.content.Context.MODE_PRIVATE)
+                    .edit().clear().commit()
+            }
+            runCatching { CardWidgetProvider.notifyUpdateAll(app) }
+            AiModelManager.initStatus(app)
+        }
     }
 
     fun togglePinDoc(id: String) {
@@ -552,12 +549,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val id = java.util.UUID.randomUUID().toString()
                 val docDir = Files.dir(ctx, "documents")
                 val pagePaths = mutableListOf<String>()
-                withContext(Dispatchers.IO) {
+                val totalSize = withContext(Dispatchers.IO) {
                     bitmaps.forEachIndexed { i, bmp ->
                         val pageFile = java.io.File(docDir, "doc_${id}_page_$i.jpg")
                         VaultCrypto.compressEncryptedBitmap(pageFile, bmp, android.graphics.Bitmap.CompressFormat.JPEG, 90)
                         pagePaths.add(pageFile.absolutePath)
                     }
+                    pagePaths.sumOf { java.io.File(it).length() }
                 }
 
                 val issuer = if (aiOcrEnabled) {
@@ -567,7 +565,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (aiResult is AiVisionResult.Success) aiResult.issuer else ""
                 } else ""
 
-                val totalSize = pagePaths.sumOf { java.io.File(it).length() }
                 pendingRemovedDraftDocPaths.clear()
                 draftDoc = WalletDocument(
                     id = id,
@@ -599,7 +596,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val docDir = Files.dir(ctx, "documents")
                 val pagePaths = mutableListOf<String>()
                 val bitmaps = mutableListOf<android.graphics.Bitmap>()
-                withContext(Dispatchers.IO) {
+                val totalSize = withContext(Dispatchers.IO) {
                     uris.forEachIndexed { index, uri ->
                         val dest = java.io.File(docDir, "doc_${id}_page_$index.jpg")
                         try {
@@ -618,6 +615,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             throw e
                         }
                     }
+                    pagePaths.sumOf { java.io.File(it).length() }
                 }
 
                 val issuer = if (aiOcrEnabled) {
@@ -627,7 +625,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (aiResult is AiVisionResult.Success) aiResult.issuer else ""
                 } else ""
 
-                val totalSize = pagePaths.sumOf { java.io.File(it).length() }
                 pendingRemovedDraftDocPaths.clear()
                 draftDoc = WalletDocument(
                     id = id,
@@ -734,13 +731,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         pendingRemovedDraftDocPaths.add(pathToRemove)
         val updatedPaths = cur.pagePaths.toMutableList().apply { removeAt(index) }
         val primaryPath = updatedPaths.firstOrNull() ?: ""
-        val totalSize = updatedPaths.sumOf { java.io.File(it).length() }
         draftDoc = cur.copy(
             uriPath = primaryPath,
             pagePaths = updatedPaths,
             pageCount = updatedPaths.size.coerceAtLeast(1),
-            fileSize = totalSize,
         )
+        viewModelScope.launch {
+            val totalSize = withContext(Dispatchers.IO) {
+                updatedPaths.sumOf { java.io.File(it).length() }
+            }
+            val latest = draftDoc
+            if (latest != null && latest.id == cur.id && latest.pagePaths == updatedPaths) {
+                draftDoc = latest.copy(fileSize = totalSize)
+            }
+        }
     }
 
     companion object {

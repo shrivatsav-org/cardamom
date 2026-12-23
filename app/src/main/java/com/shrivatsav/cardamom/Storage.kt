@@ -3,8 +3,13 @@ package com.shrivatsav.cardamom
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -72,6 +77,15 @@ class SecureStore(private val ctx: Context? = null) {
     }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
+internal object VaultIo {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    fun enqueue(block: () -> Unit) {
+        scope.launch { block() }
+    }
+}
+
 class CardRepository(private val ctx: Context) {
     private val store = SecureStore(ctx)
     private val file = File(ctx.filesDir, "cards.bin")
@@ -90,11 +104,17 @@ class CardRepository(private val ctx: Context) {
         }
         emptyList()
     }
+
+    private fun writeSnapshot(snapshot: List<WalletCard>) {
+        val json = JSONArray(snapshot.map { it.toJson() }).toString()
+        file.writeBytes(store.encrypt(json.toByteArray(Charsets.UTF_8)))
+        try { CardWidgetProvider.notifyUpdateAll(ctx) } catch (_: Exception) {}
+    }
+
     private fun commit(list: List<WalletCard>) {
         _cards.value = list
-        val json = JSONArray(list.map { it.toJson() }).toString()
-        file.writeBytes(store.encrypt(json.toByteArray(Charsets.UTF_8)))
-        try { CardWidgetProvider.notifyUpdateAll(ctx) } catch (e: Exception) {}
+        val snapshot = list.toList()
+        VaultIo.enqueue { writeSnapshot(snapshot) }
     }
 
     fun upsert(c: WalletCard) {
@@ -103,10 +123,15 @@ class CardRepository(private val ctx: Context) {
         if (i >= 0) l[i] = c else l.add(0, c)
         commit(l)
     }
+
     fun saveAll(list: List<WalletCard>) {
         commit(list)
     }
 
+    /** Clears in-memory cards immediately without scheduling a disk write; used by wipeAllData. */
+    internal fun clearMemory() {
+        _cards.value = emptyList()
+    }
 
     /**
      * Delete with undo support: files are MOVED to trash/<id>/ instead of
@@ -118,25 +143,37 @@ class CardRepository(private val ctx: Context) {
             commit(_cards.value.filterNot { it.id == id })
             return null
         }
-        moveToTrash(id, listOfNotNull(c.originalPath, c.logoPath, c.customPath, c.frontImagePath, c.backImagePath))
-        commit(_cards.value.filterNot { it.id == id })
+        val filtered = _cards.value.filterNot { it.id == id }
+        _cards.value = filtered
+        val paths = listOfNotNull(c.originalPath, c.logoPath, c.customPath, c.frontImagePath, c.backImagePath)
+        VaultIo.enqueue {
+            moveToTrash(id, paths)
+            writeSnapshot(filtered)
+        }
         return c
     }
 
     fun restore(c: WalletCard) {
-        val trashDir = File(ctx.filesDir, "trash/${c.id}")
-        if (trashDir.exists()) {
-            listOfNotNull(c.originalPath, c.logoPath, c.customPath, c.frontImagePath, c.backImagePath).forEach { orig ->
-                val trashed = File(trashDir, File(orig).name)
-                if (trashed.exists()) {
-                    val dest = File(orig)
-                    dest.parentFile?.mkdirs()
-                    try { trashed.renameTo(dest) } catch (_: Exception) { try { trashed.copyTo(dest, overwrite = true); trashed.delete() } catch (_: Exception) {} }
+        val l = _cards.value.toMutableList()
+        val i = l.indexOfFirst { it.id == c.id }
+        if (i >= 0) l[i] = c else l.add(0, c)
+        _cards.value = l
+        val snapshot = l.toList()
+        VaultIo.enqueue {
+            val trashDir = File(ctx.filesDir, "trash/${c.id}")
+            if (trashDir.exists()) {
+                listOfNotNull(c.originalPath, c.logoPath, c.customPath, c.frontImagePath, c.backImagePath).forEach { orig ->
+                    val trashed = File(trashDir, File(orig).name)
+                    if (trashed.exists()) {
+                        val dest = File(orig)
+                        dest.parentFile?.mkdirs()
+                        try { trashed.renameTo(dest) } catch (_: Exception) { try { trashed.copyTo(dest, overwrite = true); trashed.delete() } catch (_: Exception) {} }
+                    }
                 }
+                try { trashDir.deleteRecursively() } catch (_: Exception) {}
             }
-            try { trashDir.deleteRecursively() } catch (_: Exception) {}
+            writeSnapshot(snapshot)
         }
-        upsert(c)
     }
 
     private fun moveToTrash(id: String, paths: List<String>) {
@@ -171,10 +208,15 @@ class DocumentRepository(private val ctx: Context) {
         emptyList()
     }
 
+    private fun writeSnapshot(snapshot: List<WalletDocument>) {
+        val json = JSONArray(snapshot.map { it.toJson() }).toString()
+        file.writeBytes(store.encrypt(json.toByteArray(Charsets.UTF_8)))
+    }
+
     private fun commit(list: List<WalletDocument>) {
         _documents.value = list
-        val json = JSONArray(list.map { it.toJson() }).toString()
-        file.writeBytes(store.encrypt(json.toByteArray(Charsets.UTF_8)))
+        val snapshot = list.toList()
+        VaultIo.enqueue { writeSnapshot(snapshot) }
     }
 
     fun upsert(d: WalletDocument) {
@@ -183,42 +225,59 @@ class DocumentRepository(private val ctx: Context) {
         if (i >= 0) l[i] = d else l.add(0, d)
         commit(l)
     }
+
     fun saveAll(list: List<WalletDocument>) = commit(list)
+
+    /** Clears in-memory documents immediately without scheduling a disk write; used by wipeAllData. */
+    internal fun clearMemory() {
+        _documents.value = emptyList()
+    }
 
     fun delete(id: String): WalletDocument? {
         val d = _documents.value.firstOrNull { it.id == id } ?: run {
             commit(_documents.value.filterNot { it.id == id })
             return null
         }
+        val filtered = _documents.value.filterNot { it.id == id }
+        _documents.value = filtered
         val paths = (d.pagePaths + listOfNotNull(d.uriPath, d.pdfPath)).toSet()
-        val trashDir = File(ctx.filesDir, "trash/$id")
-        trashDir.mkdirs()
-        paths.forEach { p ->
-            val src = File(p)
-            if (src.exists()) {
-                val dest = File(trashDir, src.name)
-                try { src.renameTo(dest) } catch (_: Exception) { try { src.copyTo(dest, overwrite = true); src.delete() } catch (_: Exception) {} }
+        VaultIo.enqueue {
+            val trashDir = File(ctx.filesDir, "trash/$id")
+            trashDir.mkdirs()
+            paths.forEach { p ->
+                val src = File(p)
+                if (src.exists()) {
+                    val dest = File(trashDir, src.name)
+                    try { src.renameTo(dest) } catch (_: Exception) { try { src.copyTo(dest, overwrite = true); src.delete() } catch (_: Exception) {} }
+                }
             }
+            writeSnapshot(filtered)
         }
-        commit(_documents.value.filterNot { it.id == id })
         return d
     }
 
     fun restore(d: WalletDocument) {
-        val trashDir = File(ctx.filesDir, "trash/${d.id}")
-        if (trashDir.exists()) {
-            val paths = (d.pagePaths + listOfNotNull(d.uriPath, d.pdfPath)).toSet()
-            paths.forEach { orig ->
-                val trashed = File(trashDir, File(orig).name)
-                if (trashed.exists()) {
-                    val dest = File(orig)
-                    dest.parentFile?.mkdirs()
-                    try { trashed.renameTo(dest) } catch (_: Exception) { try { trashed.copyTo(dest, overwrite = true); trashed.delete() } catch (_: Exception) {} }
+        val l = _documents.value.toMutableList()
+        val i = l.indexOfFirst { it.id == d.id }
+        if (i >= 0) l[i] = d else l.add(0, d)
+        _documents.value = l
+        val snapshot = l.toList()
+        VaultIo.enqueue {
+            val trashDir = File(ctx.filesDir, "trash/${d.id}")
+            if (trashDir.exists()) {
+                val paths = (d.pagePaths + listOfNotNull(d.uriPath, d.pdfPath)).toSet()
+                paths.forEach { orig ->
+                    val trashed = File(trashDir, File(orig).name)
+                    if (trashed.exists()) {
+                        val dest = File(orig)
+                        dest.parentFile?.mkdirs()
+                        try { trashed.renameTo(dest) } catch (_: Exception) { try { trashed.copyTo(dest, overwrite = true); trashed.delete() } catch (_: Exception) {} }
+                    }
                 }
+                try { trashDir.deleteRecursively() } catch (_: Exception) {}
             }
-            try { trashDir.deleteRecursively() } catch (_: Exception) {}
+            writeSnapshot(snapshot)
         }
-        upsert(d)
     }
 }
 

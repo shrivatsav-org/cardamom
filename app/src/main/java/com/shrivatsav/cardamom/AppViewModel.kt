@@ -19,6 +19,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val docRepo = DocumentRepository(app)
     val documents = docRepo.documents
     var draftDoc by mutableStateOf<WalletDocument?>(null)
+    private val pendingRemovedDraftDocPaths = mutableSetOf<String>()
     var homeTab by mutableStateOf(0)
     var pinnedCardId by mutableStateOf(prefs.pinnedCardId)
     var pinnedDocId by mutableStateOf(prefs.pinnedDocId)
@@ -234,7 +235,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         repo.saveAll(updated)
     }
     fun doc(id: String): WalletDocument? = documents.value.firstOrNull { it.id == id }
-    fun saveDoc(d: WalletDocument) = docRepo.upsert(d)
+    fun saveDoc(d: WalletDocument) {
+        docRepo.upsert(d)
+        val toDelete = pendingRemovedDraftDocPaths.filter { it !in d.pagePaths && it != d.uriPath }
+        pendingRemovedDraftDocPaths.clear()
+        if (toDelete.isNotEmpty()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                toDelete.forEach { runCatching { java.io.File(it).delete() } }
+            }
+        }
+    }
     fun deleteDoc(id: String) {
         if (pinnedDocId == id) {
             pinnedDocId = null
@@ -312,6 +322,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         draft = null
         detected = null
         draftDoc = null
+        pendingRemovedDraftDocPaths.clear()
         busyText = null
         pendingDeletedCard = null
         pendingDeletedDoc = null
@@ -435,6 +446,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (processed != null) {
                     val doc = processed.toWalletDocument()
+                    pendingRemovedDraftDocPaths.clear()
                     if (aiOcrEnabled && processed.bitmaps.isNotEmpty()) {
                         val aiResult = withContext(Dispatchers.Default) {
                             AiVisionEngine.processBitmaps(ctx, processed.bitmaps)
@@ -507,6 +519,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 detected = d
                 draft = d.card.copy(isDocument = isDocument)
                 if (isDocument) {
+                    pendingRemovedDraftDocPaths.clear()
                     draftDoc = WalletDocument(
                         id = d.card.id,
                         title = "",
@@ -551,6 +564,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 } else ""
 
                 val totalSize = pagePaths.sumOf { java.io.File(it).length() }
+                pendingRemovedDraftDocPaths.clear()
                 draftDoc = WalletDocument(
                     id = id,
                     title = "",
@@ -610,6 +624,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 } else ""
 
                 val totalSize = pagePaths.sumOf { java.io.File(it).length() }
+                pendingRemovedDraftDocPaths.clear()
                 draftDoc = WalletDocument(
                     id = id,
                     title = "",
@@ -671,7 +686,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val cur = draftDoc ?: return
         if (index !in cur.pagePaths.indices) return
         val pathToRemove = cur.pagePaths[index]
-        try { java.io.File(pathToRemove).delete() } catch (e: Exception) {}
+        pendingRemovedDraftDocPaths.add(pathToRemove)
         val updatedPaths = cur.pagePaths.toMutableList().apply { removeAt(index) }
         val primaryPath = updatedPaths.firstOrNull() ?: ""
         val totalSize = updatedPaths.sumOf { java.io.File(it).length() }

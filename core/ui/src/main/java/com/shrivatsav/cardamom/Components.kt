@@ -1,6 +1,7 @@
 package com.shrivatsav.cardamom
 
 import android.content.Context
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.platform.LocalContext
 import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
@@ -37,6 +38,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,6 +59,177 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.drawscope.rotate as drawRotate
+
+// ---------- edge-to-edge fading edges ----------
+
+/**
+ * Applies smooth alpha fade masks at the top and bottom edges of a scrollable container
+ * using an offscreen compositing layer ([BlendMode.DstIn]), avoiding hard rectangular cutoffs.
+ * Must be placed BEFORE `verticalScroll(...)` or on `LazyColumn` so the mask stays fixed to the viewport.
+ */
+fun Modifier.verticalFadingEdge(
+    topFade: Dp = 0.dp,
+    bottomFade: Dp = 0.dp,
+    topClear: Dp = 0.dp,
+    bottomClear: Dp = 0.dp,
+): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        val maxHalf = size.height / 2f
+        val tClear = topClear.toPx().coerceIn(0f, maxHalf)
+        val tFade = topFade.toPx().coerceIn(0f, (maxHalf - tClear).coerceAtLeast(0f))
+        if (tClear + tFade > 0.5f) {
+            if (tClear > 0.5f) {
+                drawRect(
+                    color = Color.Transparent,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, tClear),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+            if (tFade > 0.5f) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        1f to Color.Black,
+                        startY = tClear,
+                        endY = tClear + tFade,
+                    ),
+                    topLeft = Offset(0f, tClear),
+                    size = Size(size.width, tFade),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        }
+        val bClear = bottomClear.toPx().coerceIn(0f, maxHalf)
+        val bFade = bottomFade.toPx().coerceIn(0f, (maxHalf - bClear).coerceAtLeast(0f))
+        if (bClear + bFade > 0.5f) {
+            if (bFade > 0.5f) {
+                val fadeStart = (size.height - bClear - bFade).coerceAtLeast(0f)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.Black,
+                        1f to Color.Transparent,
+                        startY = fadeStart,
+                        endY = size.height - bClear,
+                    ),
+                    topLeft = Offset(0f, fadeStart),
+                    size = Size(size.width, bFade),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+            if (bClear > 0.5f) {
+                drawRect(
+                    color = Color.Transparent,
+                    topLeft = Offset(0f, size.height - bClear),
+                    size = Size(size.width, bClear),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        }
+    }
+
+@Composable
+fun Modifier.verticalFadingEdge(
+    state: ScrollState,
+    topFade: Dp = 18.dp,
+    bottomFade: Dp = 22.dp,
+): Modifier {
+    val top by animateDpAsState(if (state.canScrollBackward) topFade else 0.dp, tween(180), label = "vTopFade")
+    val bottom by animateDpAsState(if (state.canScrollForward) bottomFade else 0.dp, tween(180), label = "vBotFade")
+    return verticalFadingEdge(topFade = top, bottomFade = bottom)
+}
+
+@Composable
+fun Modifier.verticalFadingEdge(
+    state: LazyListState,
+    topFade: Dp = 18.dp,
+    bottomFade: Dp = 22.dp,
+): Modifier {
+    val top by animateDpAsState(if (state.canScrollBackward) topFade else 0.dp, tween(180), label = "lvTopFade")
+    val bottom by animateDpAsState(if (state.canScrollForward) bottomFade else 0.dp, tween(180), label = "lvBotFade")
+    return verticalFadingEdge(topFade = top, bottomFade = bottom)
+}
+
+/**
+ * Full-screen edge-to-edge fade for `verticalScroll(state)` containers that extend behind
+ * the status bar and navigation bar. Fades content cleanly before system bar icons/pill.
+ */
+@Composable
+fun Modifier.verticalSystemBarFadingEdge(
+    state: ScrollState,
+    fadeSize: Dp = 26.dp,
+): Modifier {
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val botInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val topClear by animateDpAsState(if (state.canScrollBackward) topInset * 0.42f else 0.dp, tween(180), label = "sysTopClr")
+    val topFade by animateDpAsState(if (state.canScrollBackward) topInset * 0.58f + fadeSize else 0.dp, tween(180), label = "sysTopFade")
+    val botClear by animateDpAsState(if (state.canScrollForward) botInset * 0.35f else 0.dp, tween(180), label = "sysBotClr")
+    val botFade by animateDpAsState(if (state.canScrollForward) botInset * 0.65f + fadeSize else 0.dp, tween(180), label = "sysBotFade")
+    return verticalFadingEdge(topFade = topFade, bottomFade = botFade, topClear = topClear, bottomClear = botClear)
+}
+
+fun Modifier.horizontalFadingEdge(
+    startFade: Dp = 0.dp,
+    endFade: Dp = 0.dp,
+): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        val maxHalf = size.width / 2f
+        val sPx = startFade.toPx().coerceIn(0f, maxHalf)
+        val ePx = endFade.toPx().coerceIn(0f, maxHalf)
+        if (sPx > 0.5f) {
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    1f to Color.Black,
+                    startX = 0f,
+                    endX = sPx,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(sPx, size.height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (ePx > 0.5f) {
+            val startX = (size.width - ePx).coerceAtLeast(0f)
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.Black,
+                    1f to Color.Transparent,
+                    startX = startX,
+                    endX = size.width,
+                ),
+                topLeft = Offset(startX, 0f),
+                size = Size(ePx, size.height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
+@Composable
+fun Modifier.horizontalFadingEdge(
+    state: ScrollState,
+    startFade: Dp = 16.dp,
+    endFade: Dp = 20.dp,
+): Modifier {
+    val start by animateDpAsState(if (state.canScrollBackward) startFade else 0.dp, tween(180), label = "hStartFade")
+    val end by animateDpAsState(if (state.canScrollForward) endFade else 0.dp, tween(180), label = "hEndFade")
+    return horizontalFadingEdge(startFade = start, endFade = end)
+}
+
+@Composable
+fun Modifier.horizontalFadingEdge(
+    state: LazyListState,
+    startFade: Dp = 16.dp,
+    endFade: Dp = 20.dp,
+): Modifier {
+    val start by animateDpAsState(if (state.canScrollBackward) startFade else 0.dp, tween(180), label = "lhStartFade")
+    val end by animateDpAsState(if (state.canScrollForward) endFade else 0.dp, tween(180), label = "lhEndFade")
+    return horizontalFadingEdge(startFade = start, endFade = end)
+}
 
 // ---------- buttons & inputs ----------
 

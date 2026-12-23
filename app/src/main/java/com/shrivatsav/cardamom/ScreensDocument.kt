@@ -18,6 +18,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -292,12 +293,20 @@ fun DocumentScanScreen(
         }
     }
 
+    val scanDocScroll = rememberScrollState()
+    val scanDocSysBars = WindowInsets.systemBars.asPaddingValues()
+
     Column(
         Modifier
             .fillMaxSize()
-            .systemBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .verticalSystemBarFadingEdge(scanDocScroll)
+            .verticalScroll(scanDocScroll)
+            .padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = scanDocSysBars.calculateTopPadding() + 8.dp,
+                bottom = scanDocSysBars.calculateBottomPadding() + 8.dp,
+            ),
     ) {
         TopBar("Add document", onBack)
         Spacer(Modifier.height(16.dp))
@@ -481,14 +490,21 @@ fun DocumentUploadScreen(
 
     val pageCount = draft.pagePaths.size.coerceAtLeast(1)
     val safePageIndex = selectedPageIndex.coerceIn(0, pageCount - 1)
+    val uploadScroll = rememberScrollState()
+    val uploadSysBars = WindowInsets.systemBars.asPaddingValues()
 
     Column(
         Modifier
             .fillMaxSize()
-            .systemBarsPadding()
+            .verticalSystemBarFadingEdge(uploadScroll)
             .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .verticalScroll(uploadScroll)
+            .padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = uploadSysBars.calculateTopPadding() + 8.dp,
+                bottom = uploadSysBars.calculateBottomPadding() + 8.dp,
+            ),
     ) {
         TopBar("New document", onBack)
         Spacer(Modifier.height(16.dp))
@@ -629,7 +645,7 @@ fun DocumentUploadScreen(
             }
         }
 
-        val isEngineReady = (vm.currentOcrEngine == AppOcrEngine.MLKIT) || vm.isAiModelReady
+        val isEngineReady = vm.aiOcrEnabled && ((vm.currentOcrEngine == AppOcrEngine.MLKIT) || vm.isAiModelReady)
         if (!isEngineReady) {
             Spacer(Modifier.height(14.dp))
             Box(
@@ -643,7 +659,8 @@ fun DocumentUploadScreen(
                     Icon(Icons.Outlined.Info, contentDescription = null, tint = C.Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Manual entry: On-device AI model not downloaded. Type document fields manually.",
+                        if (!vm.aiOcrEnabled) "AI OCR disabled · Type document fields manually."
+                        else "Manual entry: On-device AI model not downloaded. Type document fields manually.",
                         color = C.Cream,
                         fontSize = 12.sp,
                     )
@@ -672,10 +689,12 @@ fun DocumentUploadScreen(
             Spacer(Modifier.height(18.dp))
             Text("Suggested attributes", color = C.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
+            val uploadSuggScroll = rememberScrollState()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalFadingEdge(uploadSuggScroll, startFade = 14.dp, endFade = 18.dp)
+                    .horizontalScroll(uploadSuggScroll),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 availableSuggestions.forEach { label ->
@@ -809,14 +828,21 @@ fun DocumentDetailScreen(
     }
 
     val allPages = remember(displayDoc) { getDocumentImages(ctx, displayDoc) }
+    val docDetailScroll = rememberScrollState()
+    val docDetailSysBars = WindowInsets.systemBars.asPaddingValues()
 
     Column(
         Modifier
             .fillMaxSize()
-            .systemBarsPadding()
+            .verticalSystemBarFadingEdge(docDetailScroll)
             .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .verticalScroll(docDetailScroll)
+            .padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = docDetailSysBars.calculateTopPadding() + 8.dp,
+                bottom = docDetailSysBars.calculateBottomPadding() + 8.dp,
+            ),
     ) {
         TopBar(
             title = displayDoc.title.ifBlank { displayDoc.docType },
@@ -1069,8 +1095,12 @@ fun DocumentFullViewerDialog(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (pages.isNotEmpty()) {
+                        val viewerListState = rememberLazyListState()
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
+                            state = viewerListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalFadingEdge(viewerListState, topFade = 16.dp, bottomFade = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -1141,13 +1171,21 @@ fun DocumentEditScreen(
         "Document",
     )
 
+    val docEditScroll = rememberScrollState()
+    val docEditSysBars = WindowInsets.systemBars.asPaddingValues()
+
     Column(
         Modifier
             .fillMaxSize()
-            .systemBarsPadding()
+            .verticalSystemBarFadingEdge(docEditScroll)
             .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .verticalScroll(docEditScroll)
+            .padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = docEditSysBars.calculateTopPadding() + 8.dp,
+                bottom = docEditSysBars.calculateBottomPadding() + 8.dp,
+            ),
     ) {
         TopBar("Edit document", onBack)
         Spacer(Modifier.height(16.dp))
@@ -1170,8 +1208,12 @@ fun DocumentEditScreen(
             Spacer(Modifier.height(18.dp))
             Text("Suggested attributes", color = C.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
+            val editSuggScroll = rememberScrollState()
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalFadingEdge(editSuggScroll, startFade = 14.dp, endFade = 18.dp)
+                    .horizontalScroll(editSuggScroll),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 availableSuggestions.forEach { label ->

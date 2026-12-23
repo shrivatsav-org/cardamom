@@ -16,6 +16,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -89,11 +90,13 @@ class CardWidgetConfigureActivity : ComponentActivity() {
                     Column(
                         Modifier
                             .fillMaxSize()
-                            .systemBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 16.dp)
+                            .padding(horizontal = 24.dp)
                     ) {
                         Row(
-                            Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(top = 16.dp, bottom = 16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -117,9 +120,13 @@ class CardWidgetConfigureActivity : ComponentActivity() {
                             }
                         } else {
                             var selectedId by remember { mutableStateOf(cards.first().id) }
+                            val widgetListState = rememberLazyListState()
 
                             LazyColumn(
-                                modifier = Modifier.weight(1f),
+                                state = widgetListState,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .verticalFadingEdge(widgetListState, topFade = 16.dp, bottomFade = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 items(cards, key = { it.id }) { c ->
@@ -142,6 +149,7 @@ class CardWidgetConfigureActivity : ComponentActivity() {
                             Spacer(Modifier.height(16.dp))
                             PrimaryButton(
                                 text = "Place on home screen",
+                                modifier = Modifier.navigationBarsPadding().padding(bottom = 16.dp),
                                 onClick = {
                                     CardWidgetProvider.saveCardId(this@CardWidgetConfigureActivity, appWidgetId, selectedId)
                                     val manager = AppWidgetManager.getInstance(this@CardWidgetConfigureActivity)

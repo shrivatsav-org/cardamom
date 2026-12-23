@@ -45,22 +45,45 @@ data class AnalysisOutcome(
 /** Everything here runs on the phone: PdfRenderer + ML Kit barcode scanning + ML Kit text recognition + simple rules. */
 object Importer {
 
-    suspend fun analyzeTwoWay(ctx: Context, frontBmp: Bitmap, backBmp: Bitmap?): Detected {
-        val id = UUID.randomUUID().toString()
-        val frontPath = Files.saveCardSide(ctx, id, "front", frontBmp)
-        val backPath = backBmp?.let { Files.saveCardSide(ctx, id, "back", it) }
-
+    suspend fun extractCodesFromBitmap(bitmap: Bitmap): List<Pair<String, CodeFormat>> {
         val scanner = BarcodeScanning.getClient()
         val codes = mutableListOf<Pair<String, CodeFormat>>()
         try {
-            val frontImg = InputImage.fromBitmap(frontBmp, 0)
-            for (bc in scanner.process(frontImg).await()) {
+            val img = InputImage.fromBitmap(bitmap, 0)
+            for (bc in scanner.process(img).await()) {
                 val v = bc.rawValue
                 if (!v.isNullOrBlank() && codes.none { it.first == v }) codes.add(v to CodeFormat.fromMl(bc.format))
             }
-            if (backBmp != null) {
-                val backImg = InputImage.fromBitmap(backBmp, 0)
-                for (bc in scanner.process(backImg).await()) {
+        } finally {
+            scanner.close()
+        }
+        return codes
+    }
+
+    suspend fun extractCodesFromUri(ctx: Context, uri: Uri): List<Pair<String, CodeFormat>> {
+        val bitmaps = mutableListOf<Bitmap>()
+        val temp = File(ctx.cacheDir, "bc_scan_${UUID.randomUUID()}")
+        try {
+            DocumentEngine.openUriStream(ctx, uri)?.use { input ->
+                temp.outputStream().use { output -> Files.copyBounded(input, output) }
+            }
+            if (temp.exists() && temp.length() > 0) {
+                bitmaps.addAll(DocumentEngine.renderFilePages(temp))
+            }
+        } catch (_: Exception) {
+        } finally {
+            temp.delete()
+        }
+        if (bitmaps.isEmpty()) {
+            decodeImage(ctx, uri)?.let { bitmaps.add(it) }
+        }
+        if (bitmaps.isEmpty()) return emptyList()
+        val scanner = BarcodeScanning.getClient()
+        val codes = mutableListOf<Pair<String, CodeFormat>>()
+        try {
+            for (b in bitmaps) {
+                val img = InputImage.fromBitmap(b, 0)
+                for (bc in scanner.process(img).await()) {
                     val v = bc.rawValue
                     if (!v.isNullOrBlank() && codes.none { it.first == v }) codes.add(v to CodeFormat.fromMl(bc.format))
                 }
@@ -68,25 +91,65 @@ object Importer {
         } finally {
             scanner.close()
         }
+        return codes
+    }
 
-        val aiResult = AiVisionEngine.processImage(ctx, frontBmp, backBmp)
+    suspend fun analyzeTwoWay(
+        ctx: Context,
+        frontBmp: Bitmap,
+        backBmp: Bitmap?,
+        enableAiOcr: Boolean = Prefs(ctx).aiOcrEnabled,
+        enableBarcodeExtraction: Boolean = Prefs(ctx).autoExtractBarcode,
+    ): Detected {
+        val id = UUID.randomUUID().toString()
+        val frontPath = Files.saveCardSide(ctx, id, "front", frontBmp)
+        val backPath = backBmp?.let { Files.saveCardSide(ctx, id, "back", it) }
 
-        val (issuer, category, fields, points, status, details) = when (aiResult) {
-            is AiVisionResult.Success -> {
-                val info = if (codes.isEmpty()) "${aiResult.dynamicFields.size} field(s) auto-filled by AI"
-                           else "${codes.size} code(s), ${aiResult.dynamicFields.size} field(s) auto-filled"
-                AnalysisOutcome(aiResult.issuer, aiResult.category, aiResult.dynamicFields, aiResult.points, aiResult.status, info)
+        val codes = mutableListOf<Pair<String, CodeFormat>>()
+        if (enableBarcodeExtraction) {
+            val scanner = BarcodeScanning.getClient()
+            try {
+                val frontImg = InputImage.fromBitmap(frontBmp, 0)
+                for (bc in scanner.process(frontImg).await()) {
+                    val v = bc.rawValue
+                    if (!v.isNullOrBlank() && codes.none { it.first == v }) codes.add(v to CodeFormat.fromMl(bc.format))
+                }
+                if (backBmp != null) {
+                    val backImg = InputImage.fromBitmap(backBmp, 0)
+                    for (bc in scanner.process(backImg).await()) {
+                        val v = bc.rawValue
+                        if (!v.isNullOrBlank() && codes.none { it.first == v }) codes.add(v to CodeFormat.fromMl(bc.format))
+                    }
+                }
+            } finally {
+                scanner.close()
             }
-            is AiVisionResult.ModelNotDownloaded -> {
-                val info = if (codes.isEmpty()) "OCR engine unavailable (check Settings)"
-                           else "${codes.size} code(s) detected (OCR engine unavailable for text auto-fill)"
-                AnalysisOutcome("", "Card", emptyList(), "", "", info)
+        }
+
+        val (issuer, category, fields, points, status, details) = if (!enableAiOcr) {
+            val info = if (codes.isEmpty()) "Manual entry (AI OCR disabled)"
+            else "${codes.size} code(s) extracted · Manual text entry"
+            AnalysisOutcome("", "Card", emptyList(), "", "", info)
+        } else {
+            when (val aiResult = AiVisionEngine.processImage(ctx, frontBmp, backBmp)) {
+                is AiVisionResult.Success -> {
+                    val info = if (codes.isEmpty()) "${aiResult.dynamicFields.size} field(s) auto-filled by AI"
+                    else "${codes.size} code(s), ${aiResult.dynamicFields.size} field(s) auto-filled"
+                    AnalysisOutcome(aiResult.issuer, aiResult.category, aiResult.dynamicFields, aiResult.points, aiResult.status, info)
+                }
+                is AiVisionResult.ModelNotDownloaded -> {
+                    val info = if (codes.isEmpty()) "OCR engine unavailable (check Settings)"
+                    else "${codes.size} code(s) detected (OCR engine unavailable for text auto-fill)"
+                    AnalysisOutcome("", "Card", emptyList(), "", "", info)
+                }
             }
         }
         val firstCode = codes.firstOrNull()
         val primaryCode = firstCode?.first ?: ""
         val primaryFormat = firstCode?.second ?: CodeFormat.CODE128
-        val detectedName = fields.firstOrNull { it.label.equals("Name", true) || it.label.equals("Student Name", true) }?.value ?: ""
+        val detectedName = if (enableAiOcr) {
+            fields.firstOrNull { it.label.equals("Name", true) || it.label.equals("Student Name", true) }?.value ?: ""
+        } else ""
         val card = WalletCard(
             id = id,
             name = detectedName,
@@ -108,7 +171,12 @@ object Importer {
         return Detected(card, details, codes, frontThumb, frontThumb, backThumb)
     }
 
-    suspend fun analyze(ctx: Context, uri: Uri): Detected {
+    suspend fun analyze(
+        ctx: Context,
+        uri: Uri,
+        enableAiOcr: Boolean = Prefs(ctx).aiOcrEnabled,
+        enableBarcodeExtraction: Boolean = Prefs(ctx).autoExtractBarcode,
+    ): Detected {
         val id = UUID.randomUUID().toString()
         val copy = Files.copyOriginal(ctx, id, uri)
 
@@ -124,38 +192,46 @@ object Importer {
         }
 
         val codes = mutableListOf<Pair<String, CodeFormat>>()
-        val scanner = BarcodeScanning.getClient()
-        try {
-            for (b in bitmaps) {
-                val img = InputImage.fromBitmap(b, 0)
-                for (bc in scanner.process(img).await()) {
-                    val v = bc.rawValue
-                    if (!v.isNullOrBlank() && codes.none { it.first == v }) codes.add(v to CodeFormat.fromMl(bc.format))
+        if (enableBarcodeExtraction) {
+            val scanner = BarcodeScanning.getClient()
+            try {
+                for (b in bitmaps) {
+                    val img = InputImage.fromBitmap(b, 0)
+                    for (bc in scanner.process(img).await()) {
+                        val v = bc.rawValue
+                        if (!v.isNullOrBlank() && codes.none { it.first == v }) codes.add(v to CodeFormat.fromMl(bc.format))
+                    }
                 }
+            } finally {
+                scanner.close()
             }
-        } finally {
-            scanner.close()
         }
 
-        val aiResult = AiVisionEngine.processBitmaps(ctx, bitmaps)
-
-        val (issuer, category, fields, points, status, details) = when (aiResult) {
-            is AiVisionResult.Success -> {
-                val info = if (codes.isEmpty()) "${aiResult.dynamicFields.size} field(s) auto-filled by AI"
-                           else "${codes.size} code(s), ${aiResult.dynamicFields.size} field(s) auto-filled"
-                AnalysisOutcome(aiResult.issuer, aiResult.category, aiResult.dynamicFields, aiResult.points, aiResult.status, info)
-            }
-            is AiVisionResult.ModelNotDownloaded -> {
-                val info = if (codes.isEmpty()) "OCR engine unavailable (check Settings)"
-                           else "${codes.size} code(s) detected (OCR engine unavailable for text auto-fill)"
-                AnalysisOutcome("", "Card", emptyList(), "", "", info)
+        val (issuer, category, fields, points, status, details) = if (!enableAiOcr) {
+            val info = if (codes.isEmpty()) "Manual entry (AI OCR disabled)"
+            else "${codes.size} code(s) extracted · Manual text entry"
+            AnalysisOutcome("", "Card", emptyList(), "", "", info)
+        } else {
+            when (val aiResult = AiVisionEngine.processBitmaps(ctx, bitmaps)) {
+                is AiVisionResult.Success -> {
+                    val info = if (codes.isEmpty()) "${aiResult.dynamicFields.size} field(s) auto-filled by AI"
+                    else "${codes.size} code(s), ${aiResult.dynamicFields.size} field(s) auto-filled"
+                    AnalysisOutcome(aiResult.issuer, aiResult.category, aiResult.dynamicFields, aiResult.points, aiResult.status, info)
+                }
+                is AiVisionResult.ModelNotDownloaded -> {
+                    val info = if (codes.isEmpty()) "OCR engine unavailable (check Settings)"
+                    else "${codes.size} code(s) detected (OCR engine unavailable for text auto-fill)"
+                    AnalysisOutcome("", "Card", emptyList(), "", "", info)
+                }
             }
         }
 
         val firstCode = codes.firstOrNull()
         val primaryCode = firstCode?.first ?: ""
         val primaryFormat = firstCode?.second ?: CodeFormat.CODE128
-        val detectedName = fields.firstOrNull { it.label.equals("Name", true) || it.label.equals("Student Name", true) }?.value ?: ""
+        val detectedName = if (enableAiOcr) {
+            fields.firstOrNull { it.label.equals("Name", true) || it.label.equals("Student Name", true) }?.value ?: ""
+        } else ""
 
         val frontPath = bitmaps.firstOrNull()?.let { Files.saveCardSide(ctx, id, "front", it) }
         val backPath = if (bitmaps.size > 1) Files.saveCardSide(ctx, id, "back", bitmaps[1]) else null

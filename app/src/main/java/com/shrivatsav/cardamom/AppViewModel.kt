@@ -41,10 +41,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.aiModelScript = pack.id
     }
     var currentOcrEngine by mutableStateOf(AppOcrEngine.fromId(prefs.ocrEngine))
+    var aiOcrEnabled by mutableStateOf(prefs.aiOcrEnabled)
+    var autoExtractBarcode by mutableStateOf(prefs.autoExtractBarcode)
 
     fun setOcrEngine(engine: AppOcrEngine) {
         currentOcrEngine = engine
         prefs.ocrEngine = engine.id
+    }
+
+    fun updateAiOcrEnabled(enabled: Boolean) {
+        aiOcrEnabled = enabled
+        prefs.aiOcrEnabled = enabled
+    }
+
+    fun updateAutoExtractBarcode(enabled: Boolean) {
+        autoExtractBarcode = enabled
+        prefs.autoExtractBarcode = enabled
+    }
+
+    fun setPendingSecurity(lock: Boolean) {
+        pendingLock = lock
+        lockEnabled = lock
+    }
+
+    fun startManualCard() {
+        detected = null
+        draft = WalletCard(category = "Loyalty Card")
     }
 
     fun setPendingProfile(name: String, lock: Boolean, avatar: String?) {
@@ -349,7 +371,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (processed != null) {
                     val doc = processed.toWalletDocument()
-                    if (processed.bitmaps.isNotEmpty()) {
+                    if (aiOcrEnabled && processed.bitmaps.isNotEmpty()) {
                         val aiResult = withContext(Dispatchers.Default) {
                             AiVisionEngine.processBitmaps(ctx, processed.bitmaps)
                         }
@@ -379,9 +401,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         viewModelScope.launch {
-            busyText = "Reading file on your phone"
+            busyText = if (aiOcrEnabled) "Reading file on your phone" else "Extracting code on your phone"
             try {
-                val d = withContext(Dispatchers.Default) { Importer.analyze(getApplication<Application>(), uri) }
+                val d = withContext(Dispatchers.Default) {
+                    Importer.analyze(
+                        getApplication<Application>(),
+                        uri,
+                        enableAiOcr = aiOcrEnabled,
+                        enableBarcodeExtraction = autoExtractBarcode,
+                    )
+                }
                 detected = d
                 draft = d.card.copy(isDocument = false)
                 onDone()
@@ -395,10 +424,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importTwoWay(front: android.graphics.Bitmap, back: android.graphics.Bitmap?, isDocument: Boolean = false, onDone: () -> Unit) {
         viewModelScope.launch {
-            busyText = if (isDocument) "Analyzing document with on-app ML" else "Analyzing card with on-app ML"
+            busyText = when {
+                isDocument && aiOcrEnabled -> "Analyzing document with on-app ML"
+                !isDocument && aiOcrEnabled -> "Analyzing card with on-app ML"
+                autoExtractBarcode && !isDocument -> "Extracting barcode & saving card"
+                else -> "Preparing card"
+            }
             try {
                 val d = withContext(Dispatchers.Default) {
-                    Importer.analyzeTwoWay(getApplication<Application>(), front, back)
+                    Importer.analyzeTwoWay(
+                        getApplication<Application>(),
+                        front,
+                        back,
+                        enableAiOcr = aiOcrEnabled,
+                        enableBarcodeExtraction = autoExtractBarcode,
+                    )
                 }
                 detected = d
                 draft = d.card.copy(isDocument = isDocument)
@@ -439,15 +479,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
 
-                // Recognize with active engine (Google ML Kit on-device by default)
-                val aiResult = withContext(Dispatchers.Default) {
-                    AiVisionEngine.processBitmaps(ctx, bitmaps)
-                }
-
-                val issuer = when (aiResult) {
-                    is AiVisionResult.Success -> aiResult.issuer
-                    else -> ""
-                }
+                val issuer = if (aiOcrEnabled) {
+                    val aiResult = withContext(Dispatchers.Default) {
+                        AiVisionEngine.processBitmaps(ctx, bitmaps)
+                    }
+                    if (aiResult is AiVisionResult.Success) aiResult.issuer else ""
+                } else ""
 
                 val totalSize = pagePaths.sumOf { java.io.File(it).length() }
                 draftDoc = WalletDocument(
@@ -495,15 +532,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
 
-                // Recognize with active engine (Google ML Kit on-device by default)
-                val aiResult = withContext(Dispatchers.Default) {
-                    AiVisionEngine.processBitmaps(ctx, bitmaps)
-                }
-
-                val issuer = when (aiResult) {
-                    is AiVisionResult.Success -> aiResult.issuer
-                    else -> ""
-                }
+                val issuer = if (aiOcrEnabled) {
+                    val aiResult = withContext(Dispatchers.Default) {
+                        AiVisionEngine.processBitmaps(ctx, bitmaps)
+                    }
+                    if (aiResult is AiVisionResult.Success) aiResult.issuer else ""
+                } else ""
 
                 val totalSize = pagePaths.sumOf { java.io.File(it).length() }
                 draftDoc = WalletDocument(

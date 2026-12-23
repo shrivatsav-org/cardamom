@@ -26,6 +26,39 @@ enum class CodeFormat(val label: String, val zx: BarcodeFormat, val ml: Int) {
 
     companion object {
         fun fromMl(f: Int): CodeFormat = values().firstOrNull { it.ml == f } ?: CODE128
+
+        /**
+         * Maps external barcode/QR type strings (Catima, zCard, ZXing, Apple PKPass,
+         * Voucher Vault, CSV/JSON exports) to Cardamom's [CodeFormat].
+         * Returns null when the input is blank or unrecognized.
+         */
+        fun fromExternalString(raw: String?): CodeFormat? {
+            if (raw.isNullOrBlank()) return null
+            val norm = raw.trim()
+                .uppercase()
+                .removePrefix("PKBARCODEFORMAT")
+                .removePrefix("BARCODE_FORMAT_")
+                .removePrefix("FORMAT_")
+                .replace("-", "")
+                .replace("_", "")
+                .replace(" ", "")
+            return when (norm) {
+                "QR", "QRCODE" -> QR
+                "CODE128", "C128" -> CODE128
+                "CODE39", "C39", "CODE3OF9" -> CODE39
+                "CODE93", "C93" -> CODE93
+                "CODABAR" -> CODABAR
+                "EAN13", "JAN13" -> EAN13
+                "EAN8", "JAN8" -> EAN8
+                "UPCA" -> UPCA
+                "UPCE" -> UPCE
+                "ITF", "ITF14", "INTERLEAVED2OF5" -> ITF
+                "PDF417" -> PDF417
+                "AZTEC" -> AZTEC
+                "DATAMATRIX", "DM" -> DATAMATRIX
+                else -> values().firstOrNull { it.name == norm }
+            }
+        }
     }
 }
 
@@ -81,6 +114,8 @@ data class WalletCard(
     val website: String = "",
     val category: String = "Card",
     val code: String = "",
+    val displayCode: String = "",
+    val importSource: String? = null,
     val format: CodeFormat = CodeFormat.CODE128,
     val colorIndex: Int = (0..99).random() % 5,
     val seed: Int = (0..99999).random(),
@@ -109,7 +144,8 @@ private fun JSONObject.str(key: String): String? = if (isNull(key)) null else op
 
 fun WalletCard.toJson(): JSONObject = JSONObject().apply {
     put("id", id); put("name", name); put("issuer", issuer); put("website", website); put("category", category)
-    put("code", code); put("format", format.name); put("colorIndex", colorIndex); put("seed", seed)
+    put("code", code); put("displayCode", displayCode); put("importSource", importSource ?: JSONObject.NULL)
+    put("format", format.name); put("colorIndex", colorIndex); put("seed", seed)
     put("logoMode", logoMode.name); put("emoji", emoji)
     put("logoPath", logoPath ?: JSONObject.NULL)
     put("customPath", customPath ?: JSONObject.NULL)
@@ -158,6 +194,8 @@ fun JSONObject.toCard(): WalletCard {
         website = str("website") ?: "",
         category = str("category") ?: "Card",
         code = str("code") ?: "",
+        displayCode = str("displayCode") ?: "",
+        importSource = str("importSource"),
         format = runCatching { CodeFormat.valueOf(str("format") ?: "") }.getOrDefault(CodeFormat.CODE128),
         colorIndex = optInt("colorIndex", 0),
         seed = optInt("seed", 1),

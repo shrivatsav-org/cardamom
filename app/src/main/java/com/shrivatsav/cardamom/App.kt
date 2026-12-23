@@ -96,7 +96,7 @@ class MainActivity : FragmentActivity() {
 @Composable
 fun AppRoot(vm: AppViewModel) {
     val nav = rememberNavController()
-    val start = remember { if (!vm.onboarded) "w1" else "wallet" }
+    val start = remember { if (!vm.onboarded) "onboarding" else "wallet" }
     val idArg = listOf(navArgument("id") { type = NavType.StringType })
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
@@ -147,29 +147,8 @@ fun AppRoot(vm: AppViewModel) {
                     ) + fadeOut(tween(140))
                 },
             ) {
-                composable("w1") { WelcomeScreen(onNext = { nav.navigate("w2") { launchSingleTop = true } }) }
-                composable("w2") { ScanIntroScreen(onBack = { nav.popBackStack() }, onNext = { nav.navigate("w3") { launchSingleTop = true } }) }
-                composable("w3") {
-                    UsernameScreen(vm, onBack = { nav.popBackStack() }, onDone = {
-                        nav.navigate("w4") { launchSingleTop = true }
-                    })
-                }
-                composable("w4") {
-                    ModelDownloadScreen(vm, onBack = { nav.popBackStack() }, onNext = {
-                        nav.navigate("w6") { launchSingleTop = true }
-                    })
-                }
-                // Screen N-1: Networking Screen
-                composable("w6") {
-                    DeveloperSupportScreen(
-                        vm = vm,
-                        onBack = { nav.popBackStack() },
-                        onNext = { nav.navigate("w7") { launchSingleTop = true } },
-                    )
-                }
-                // Screen N: Setup Complete Screen
-                composable("w7") {
-                    SetupCompleteScreen(
+                composable("onboarding") {
+                    OnboardingFlow(
                         vm = vm,
                         onStart = {
                             nav.navigate("wallet") {
@@ -177,9 +156,16 @@ fun AppRoot(vm: AppViewModel) {
                             }
                         },
                         onAddFirstCard = {
-                            nav.navigate("scan") {
+                            nav.navigate("wallet") {
                                 popUpTo(0) { inclusive = true }
                             }
+                            nav.navigate("scan")
+                        },
+                        onImportApps = {
+                            nav.navigate("wallet") {
+                                popUpTo(0) { inclusive = true }
+                            }
+                            nav.navigate("import_apps")
                         },
                     )
                 }
@@ -187,6 +173,11 @@ fun AppRoot(vm: AppViewModel) {
                     WalletScreen(
                         vm = vm,
                         onAddCard = { nav.navigate("scan") },
+                        onAddManualCard = {
+                            vm.startManualCard()
+                            nav.navigate("edit/new")
+                        },
+                        onImportApps = { nav.navigate("import_apps") },
                         onAddDocument = { nav.navigate("scan_doc") },
                         onOpenCard = { nav.navigate("detail/$it") },
                         onOpenDoc = { nav.navigate("doc_detail/$it") },
@@ -290,8 +281,26 @@ fun AppRoot(vm: AppViewModel) {
                         onSaved = { nav.popBackStack() },
                     )
                 }
-                composable("settings") { SettingsScreen(vm, onBack = { nav.popBackStack() }, onBackup = { nav.navigate("backup") }) }
+                composable("settings") {
+                    SettingsScreen(
+                        vm,
+                        onBack = { nav.popBackStack() },
+                        onBackup = { nav.navigate("backup") },
+                        onImportApps = { nav.navigate("import_apps") },
+                    )
+                }
                 composable("backup") { BackupScreen(vm, onBack = { nav.popBackStack() }) }
+                composable("import_apps") {
+                    ImportAppsScreen(
+                        vm = vm,
+                        onBack = { nav.popBackStack() },
+                        onDone = {
+                            nav.navigate("wallet") {
+                                popUpTo("wallet") { inclusive = true }
+                            }
+                        },
+                    )
+                }
             }
         }
         vm.busyText?.let { BusyOverlay(it) }

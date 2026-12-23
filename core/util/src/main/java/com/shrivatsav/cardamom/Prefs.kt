@@ -123,6 +123,12 @@ class Prefs(ctx: Context) {
     var ocrEngine: String
         get() = sp.getString("ocr_engine", AppOcrEngine.MLKIT.id) ?: AppOcrEngine.MLKIT.id
         set(v) { sp.edit().putString("ocr_engine", v).apply() }
+    var aiOcrEnabled: Boolean
+        get() = sp.getBoolean("ai_ocr_enabled", true)
+        set(v) { sp.edit().putBoolean("ai_ocr_enabled", v).apply() }
+    var autoExtractBarcode: Boolean
+        get() = sp.getBoolean("auto_extract_barcode", true)
+        set(v) { sp.edit().putBoolean("auto_extract_barcode", v).apply() }
     var lastSupportPromptTime: Long
         get() = sp.getLong("last_support_prompt_time", 0L)
         set(v) { sp.edit().putLong("last_support_prompt_time", v).apply() }

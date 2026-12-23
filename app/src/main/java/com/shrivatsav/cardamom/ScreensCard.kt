@@ -1,11 +1,14 @@
 package com.shrivatsav.cardamom
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.asImageBitmap
@@ -36,7 +39,11 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.material.icons.filled.Favorite
@@ -68,11 +75,52 @@ fun EditScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onSaved: (Strin
     var c by remember { mutableStateOf(initial) }
     var keepOriginal by remember { mutableStateOf(true) }
     var categoryModal by remember { mutableStateOf(false) }
+    var formatModal by remember { mutableStateOf(false) }
+    var showDisplayCodeField by remember { mutableStateOf(initial.displayCode.isNotBlank()) }
     var newFieldDialog by remember { mutableStateOf(false) }
     var newFieldLabel by remember { mutableStateOf("") }
     var newFieldValue by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
+    val extractPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                vm.busyText = "Extracting barcode / QR..."
+                try {
+                    val extracted = withContext(Dispatchers.Default) {
+                        Importer.extractCodesFromUri(ctx, uri)
+                    }
+                    val first = extracted.firstOrNull()
+                    if (first != null) {
+                        c = c.copy(code = first.first, format = first.second)
+                        Toast.makeText(ctx, "Extracted ${first.second.label}", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(ctx, "No barcode or QR code found in image", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(ctx, "Couldn't read image: ${e.message}", Toast.LENGTH_SHORT).show()
+                } finally {
+                    vm.busyText = null
+                }
+            }
+        }
+    }
+    val editScroll = rememberScrollState()
+    val colorScroll = rememberScrollState()
+    val sysBars = WindowInsets.systemBars.asPaddingValues()
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalSystemBarFadingEdge(editScroll)
+            .imePadding()
+            .verticalScroll(editScroll)
+            .padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = sysBars.calculateTopPadding() + 8.dp,
+                bottom = sysBars.calculateBottomPadding() + 8.dp,
+            ),
+    ) {
         TopBar(
             title = if (id == "new") "New card" else "Edit card",
             onBack = onBack,
@@ -93,26 +141,114 @@ fun EditScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onSaved: (Strin
             onClick = { categoryModal = true },
         )
         Spacer(Modifier.height(12.dp))
-        // Read-only Code card
-        Row(
+        // Editable Barcode / QR Code + Auto-Extract from photo + Live Digital Preview
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .surfaceCard(RoundedCornerShape(18.dp))
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .surfaceCard(RoundedCornerShape(20.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column {
-                Text("Code (${c.format.label})", color = C.Muted, fontSize = 12.sp)
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = c.code.ifBlank { "No code scanned" },
-                    color = C.Cream,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Barcode / QR Code", color = C.Cream, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(C.Yellow.copy(alpha = 0.18f))
+                        .clickable { formatModal = true }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(c.format.label, color = C.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(2.dp))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Change format", tint = C.Accent, modifier = Modifier.size(16.dp))
+                }
+            }
+
+            CField(
+                label = "Code value, URL, or address",
+                value = c.code,
+                onChange = { raw ->
+                    val nextFmt = if (c.code.isBlank() && (raw.startsWith("http://", true) || raw.startsWith("https://", true) || raw.length > 48)) {
+                        CodeFormat.QR
+                    } else c.format
+                    c = c.copy(code = raw, format = nextFmt)
+                },
+                singleLine = false,
+                maxLines = 4,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(C.Bg)
+                        .clickable {
+                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim().orEmpty()
+                            if (clip.isNotBlank()) {
+                                val nextFmt = if (clip.startsWith("http://", true) || clip.startsWith("https://", true) || clip.length > 48) {
+                                    CodeFormat.QR
+                                } else c.format
+                                c = c.copy(code = clip, format = nextFmt)
+                            } else {
+                                Toast.makeText(ctx, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.ContentPaste, contentDescription = null, tint = C.Accent, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Paste value", color = C.Cream, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(C.Bg)
+                        .clickable {
+                            vm.external()
+                            extractPhotoPicker.launch("image/*")
+                        }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.Image, contentDescription = null, tint = C.Accent, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Extract from photo", color = C.Cream, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+
+            if (showDisplayCodeField) {
+                CField(
+                    label = "Printed card number (optional)",
+                    value = c.displayCode,
+                    onChange = { c = c.copy(displayCode = it) },
                 )
+            } else {
+                Text(
+                    text = "+ Add separate printed card number (if different from code)",
+                    color = C.Accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable { showDisplayCodeField = true },
+                )
+            }
+
+            if (c.code.isNotBlank()) {
+                CodePanel(c, barHeight = 96.dp, allowCopyModal = false, showText = true)
             }
         }
         if (c.fields.isNotEmpty()) {
@@ -155,7 +291,10 @@ fun EditScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onSaved: (Strin
         Text("Card color", color = C.Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
         Spacer(Modifier.height(8.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalFadingEdge(colorScroll, startFade = 14.dp, endFade = 18.dp)
+                .horizontalScroll(colorScroll),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             C.CardColors.forEachIndexed { i, col ->
@@ -253,6 +392,21 @@ fun EditScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onSaved: (Strin
             onDismiss = { categoryModal = false },
         )
     }
+    if (formatModal) {
+        CardamomSelectModal(
+            title = "Barcode / QR Format",
+            subtitle = "Choose how Cardamom renders your digital code",
+            options = CodeFormat.values().toList(),
+            selected = c.format,
+            optionLabel = { it.label },
+            optionDescription = { if (it.is2D) "2D matrix code (ideal for links, URLs, & long text)" else "1D linear barcode" },
+            onSelect = {
+                c = c.copy(format = it)
+                formatModal = false
+            },
+            onDismiss = { formatModal = false },
+        )
+    }
 }
 
 // ---------------- Card detail ----------------
@@ -301,8 +455,22 @@ fun DetailScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () ->
         displayCard.backImagePath?.let { VaultCrypto.decodeBitmapPath(it) }
     }
     val hasPhotoOrFile = (frontBmp != null) || (backBmp != null) || (displayCard.originalPath != null)
+    val detailScroll = rememberScrollState()
+    val sysBars = WindowInsets.systemBars.asPaddingValues()
 
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalSystemBarFadingEdge(detailScroll)
+            .imePadding()
+            .verticalScroll(detailScroll)
+            .padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = sysBars.calculateTopPadding() + 8.dp,
+                bottom = sysBars.calculateBottomPadding() + 8.dp,
+            ),
+    ) {
         TopBar("Card", onBack, trailing = {
             StarButton(
                 pinned = (vm.pinnedCardId == displayCard.id) || displayCard.isPinned,
@@ -590,6 +758,69 @@ fun DetailScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () ->
                 }
             }
         }
+        if (displayCard.code.isNotBlank() || displayCard.displayCode.isNotBlank()) {
+            GroupTitle("Saved code & value")
+            Group {
+                if (displayCard.code.isNotBlank()) {
+                    val isUrl = displayCard.code.startsWith("http://", ignoreCase = true) ||
+                        displayCard.code.startsWith("https://", ignoreCase = true)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
+                        Text(
+                            text = if (isUrl) "SAVED LINK / ADDRESS (${displayCard.format.label.uppercase()})"
+                            else "RAW CODE VALUE (${displayCard.format.label.uppercase()})",
+                            color = C.Muted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.5.sp,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = displayCard.code,
+                            color = C.Cream,
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(C.Yellow.copy(alpha = 0.18f))
+                                    .clickable { SupportLinks.copy(ctx, "code value", displayCard.code) }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, tint = C.Accent, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Copy value", color = C.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (isUrl) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(C.Mint.copy(alpha = 0.18f))
+                                        .clickable { SupportLinks.openUrl(ctx, displayCard.code) }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = C.Mint, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Open link", color = C.Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                    if (displayCard.displayCode.isNotBlank()) Sep()
+                }
+                if (displayCard.displayCode.isNotBlank()) {
+                    CardAttributeRow(
+                        label = "Printed Card Number",
+                        value = displayCard.displayCode,
+                        onClick = { SupportLinks.copy(ctx, "card number", displayCard.displayCode) },
+                    )
+                }
+            }
+        }
         if (displayCard.fields.isNotEmpty() || displayCard.issuer.isNotBlank()) {
             GroupTitle("Card attributes")
             Group {
@@ -666,7 +897,20 @@ fun ShareScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
     val hasCode = card.code.isNotBlank()
     val hasPhotos = (card.frontImagePath?.let { File(it).exists() } == true) ||
             (card.backImagePath?.let { File(it).exists() } == true)
-    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp)) {
+    val shareScroll = rememberScrollState()
+    val sysBars = WindowInsets.systemBars.asPaddingValues()
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalSystemBarFadingEdge(shareScroll)
+            .verticalScroll(shareScroll)
+            .padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = sysBars.calculateTopPadding() + 12.dp,
+                bottom = sysBars.calculateBottomPadding() + 12.dp,
+            ),
+    ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Share", fontSize = 36.sp, fontWeight = FontWeight.Bold)
             CircleIcon(Icons.Default.Close, "Close", onBack)
@@ -785,8 +1029,13 @@ fun InAppFileViewerDialog(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (pdfPages.isNotEmpty()) {
+                        val pdfListState = rememberLazyListState()
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize().padding(12.dp),
+                            state = pdfListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalFadingEdge(pdfListState, topFade = 16.dp, bottomFade = 16.dp)
+                                .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {

@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -61,6 +62,10 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -144,8 +149,13 @@ private fun WalletEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    val emptyScroll = rememberScrollState()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 120.dp, start = 24.dp, end = 24.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalFadingEdge(emptyScroll, topFade = 16.dp, bottomFade = 24.dp)
+            .verticalScroll(emptyScroll)
+            .padding(bottom = 120.dp, start = 24.dp, end = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -183,6 +193,8 @@ private fun WalletEmptyState(
 fun WalletScreen(
     vm: AppViewModel,
     onAddCard: () -> Unit,
+    onAddManualCard: () -> Unit = {},
+    onImportApps: () -> Unit = {},
     onAddDocument: () -> Unit,
     onOpenCard: (String) -> Unit,
     onOpenDoc: (String) -> Unit,
@@ -207,6 +219,7 @@ fun WalletScreen(
     var cardToDelete by remember { mutableStateOf<WalletCard?>(null) }
     var activeDocToolbar by remember { mutableStateOf<WalletDocument?>(null) }
     var docToDelete by remember { mutableStateOf<WalletDocument?>(null) }
+    var showAddCardSheet by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         vm.checkPeriodicSupportPrompt()
     }
@@ -240,12 +253,7 @@ fun WalletScreen(
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Wallet", fontSize = 36.sp, fontWeight = FontWeight.Bold)
-                UserAvatar(
-                    name = vm.userName,
-                    avatarPath = vm.userAvatarPath,
-                    size = 46.dp,
-                    onClick = onSettings,
-                )
+                CircleIcon(Icons.Default.Settings, "Settings", onClick = onSettings)
             }
 
             // Two tabs: Cards and Documents
@@ -347,7 +355,13 @@ fun WalletScreen(
                         onAction = { q = "" },
                     )
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = 112.dp + navBarBottom), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val cardsListState = rememberLazyListState()
+                    LazyColumn(
+                        state = cardsListState,
+                        modifier = Modifier.verticalFadingEdge(cardsListState, topFade = 18.dp, bottomFade = 0.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp + navBarBottom),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         if (pinnedCard != null && (q.isBlank() || pinnedCard.name.contains(q, true) || pinnedCard.category.contains(q, true) || pinnedCard.issuer.contains(q, true))) {
                             item(key = "pinned_${pinnedCard.id}") {
                                 Column(modifier = Modifier.fillMaxWidth().animateItem().padding(bottom = 2.dp)) {
@@ -406,7 +420,13 @@ fun WalletScreen(
                         onAction = { q = "" },
                     )
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = 112.dp + navBarBottom), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val docsListState = rememberLazyListState()
+                    LazyColumn(
+                        state = docsListState,
+                        modifier = Modifier.verticalFadingEdge(docsListState, topFade = 18.dp, bottomFade = 0.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp + navBarBottom),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         if (pinnedDoc != null && (q.isBlank() || pinnedDoc.title.contains(q, true) || pinnedDoc.docType.contains(q, true) || pinnedDoc.issuer.contains(q, true))) {
                             item(key = "pinned_doc_${pinnedDoc.id}") {
                                 Column(modifier = Modifier.fillMaxWidth().animateItem().padding(bottom = 2.dp)) {
@@ -462,8 +482,49 @@ fun WalletScreen(
         ) {
             PrimaryButton(
                 text = if (selectedTab == 0) "+ Add card" else "+ Add document",
-                onClick = if (selectedTab == 0) onAddCard else onAddDocument,
+                onClick = {
+                    if (selectedTab == 0) showAddCardSheet = true else onAddDocument()
+                },
             )
+        }
+
+        if (showAddCardSheet) {
+            CardamomModal(
+                onDismiss = { showAddCardSheet = false },
+                title = "Add a card",
+                subtitle = "Enter details manually, scan a barcode, or import from another wallet app",
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AddCardOptionRow(
+                        icon = Icons.Default.Edit,
+                        title = "Enter manually",
+                        subtitle = "Type card name, optional code or extract from a photo",
+                        onClick = {
+                            showAddCardSheet = false
+                            onAddManualCard()
+                        },
+                    )
+                    AddCardOptionRow(
+                        icon = Icons.Default.QrCodeScanner,
+                        title = "Scan card or barcode",
+                        subtitle = "Use camera or pick an image / PDF",
+                        onClick = {
+                            showAddCardSheet = false
+                            onAddCard()
+                        },
+                    )
+                    AddCardOptionRow(
+                        icon = Icons.Default.FileDownload,
+                        title = "Import from another app",
+                        subtitle = "Catima, zCard, .pkpass, Voucher Vault, CSV/JSON",
+                        onClick = {
+                            showAddCardSheet = false
+                            onImportApps()
+                        },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
         }
 
         if (activeCardToolbar != null) {
@@ -1010,7 +1071,7 @@ fun ScanScreen(
         return Bitmap.createBitmap(full, left, top, targetW, targetH)
     }
 
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
         // Top bar: Back | Title | Flashlight
         Row(
             Modifier.fillMaxWidth().height(56.dp),
@@ -1136,8 +1197,13 @@ fun ScanScreen(
                     }
                 }
             } else {
+                val permScroll = rememberScrollState()
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                    Modifier
+                        .fillMaxSize()
+                        .verticalFadingEdge(permScroll, topFade = 14.dp, bottomFade = 14.dp)
+                        .verticalScroll(permScroll)
+                        .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -1152,10 +1218,15 @@ fun ScanScreen(
         AnimatedVisibility(visible = isDocument && docPages.isNotEmpty()) {
             Column(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.height(12.dp))
+                val stripState = rememberLazyListState()
                 androidx.compose.foundation.lazy.LazyRow(
+                    state = stripState,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(horizontal = 2.dp),
-                    modifier = Modifier.fillMaxWidth().height(78.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(78.dp)
+                        .horizontalFadingEdge(stripState, startFade = 14.dp, endFade = 18.dp),
                 ) {
                     itemsIndexed(docPages, key = { _, bmp -> System.identityHashCode(bmp) }) { index, bmp ->
                         Box(modifier = Modifier.size(width = 64.dp, height = 76.dp)) {
@@ -1404,8 +1475,22 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
         return
     }
     var showBackThumb by remember { mutableStateOf(false) }
+    val reviewScroll = rememberScrollState()
+    val sysBars = WindowInsets.systemBars.asPaddingValues()
 
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalSystemBarFadingEdge(reviewScroll)
+            .imePadding()
+            .verticalScroll(reviewScroll)
+            .padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = sysBars.calculateTopPadding() + 8.dp,
+                bottom = sysBars.calculateBottomPadding() + 8.dp,
+            ),
+    ) {
         TopBar("Review card", onBack)
         Spacer(Modifier.height(10.dp))
 
@@ -1485,7 +1570,7 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
             }
         }
 
-        val isEngineReady = (vm.currentOcrEngine == AppOcrEngine.MLKIT) || vm.isAiModelReady
+        val isEngineReady = vm.aiOcrEnabled && ((vm.currentOcrEngine == AppOcrEngine.MLKIT) || vm.isAiModelReady)
         if (!isEngineReady) {
             Spacer(Modifier.height(14.dp))
             Box(
@@ -1499,7 +1584,8 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                     Icon(Icons.Outlined.Info, contentDescription = null, tint = C.Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Manual entry: PaddleOCR package not downloaded. Download in Settings to enable auto-fill.",
+                        if (!vm.aiOcrEnabled) "AI OCR is disabled. Barcodes/QR still extract automatically; enter text fields manually."
+                        else "Manual entry: PaddleOCR package not downloaded. Download in Settings to enable auto-fill.",
                         color = C.Cream,
                         fontSize = 12.sp,
                     )
@@ -1509,7 +1595,7 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
 
         val readyColor = if (LocalCardamomPalette.current.isDark) C.Mint else Color(0xFF1E7E45)
         Text(
-            if (isEngineReady) "Auto-filled with on-device AI" else "Read on your phone (manual entry)",
+            if (isEngineReady) "Auto-filled with on-device AI" else "Manual entry mode",
             color = if (isEngineReady) readyColor else C.Muted,
             fontSize = 14.sp,
             fontWeight = if (isEngineReady) FontWeight.Medium else FontWeight.Normal,
@@ -1532,6 +1618,10 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
             Row2("Code found") {
                 MutedText(if (draft.code.isBlank()) "None detected" else draft.format.label)
             }
+            if (draft.code.isNotBlank()) {
+                Sep()
+                CardAttributeRow(label = "Extracted value", value = draft.code)
+            }
         }
 
         Text(
@@ -1543,5 +1633,37 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onNext: () -> Unit) {
 
         PrimaryButton("Continue", onNext)
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun AddCardOptionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .surfaceCard(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(C.Yellow.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = C.Accent, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = C.Cream, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
+        }
     }
 }

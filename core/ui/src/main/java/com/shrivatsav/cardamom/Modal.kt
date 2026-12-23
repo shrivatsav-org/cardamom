@@ -196,11 +196,13 @@ fun CardamomModal(
                             }
 
                             // Main modal content (scrollable when taller than viewport or IME)
+                            val modalScroll = rememberScrollState()
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f, fill = false)
-                                    .verticalScroll(rememberScrollState()),
+                                    .verticalFadingEdge(modalScroll, topFade = 14.dp, bottomFade = 18.dp)
+                                    .verticalScroll(modalScroll),
                                 content = content,
                             )
                         }

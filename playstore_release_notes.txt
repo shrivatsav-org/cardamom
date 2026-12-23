@@ -1,7 +1,7 @@
-Cardamom v1.0.19: Responsive screens and full-image backups
+Cardamom v1.0.20: External card imports, manual entry, and reliability fixes
 
-- Fixed the developer and onboarding buttons sitting below smaller screens
-- Made onboarding, backup, and selection sheets scrollable and responsive
-- Included card photos, logos, and document images in encrypted backups
-- Fixed backup restore pin conflicts, item ordering, and preview fallbacks
-- Added a password visibility toggle when locking or restoring backups
+- Added imports from Catima, zCard, .pkpass, and more wallet formats
+- Removed profile onboarding and added toggles for manual entry vs AI OCR
+- Redesigned Settings, Backup, Import, and modal headers for consistency
+- Fixed lock timing across pickers, draft page editing, and full data wipe
+- Moved vault and document file I/O off the main thread for smoother UI

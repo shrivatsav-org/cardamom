@@ -2,7 +2,6 @@ package com.shrivatsav.cardamom
 
 import android.app.Application
 import android.net.Uri
-import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,11 +31,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    var onboarded by mutableStateOf(prefs.onboarded)
+    private val lockManager = AppLockManager(PrefsLockSettingsStore(prefs), isOnboarded = { onboarded })
+
     val aiModelStatus = AiModelManager.status
     val isAiModelReady: Boolean get() = aiModelStatus.value is AiModelStatus.Ready
     var aiModelSkipped by mutableStateOf(prefs.aiModelSkipped)
     var pendingUserName by mutableStateOf(prefs.userName)
-    var pendingLock by mutableStateOf(prefs.lockEnabled)
+    var pendingLock: Boolean
+        get() = lockManager.pendingLock
+        set(value) { lockManager.pendingLock = value }
     var pendingAvatarPath by mutableStateOf(prefs.userAvatarPath)
     var currentScriptPack by mutableStateOf(ModelScriptPack.fromId(prefs.aiModelScript))
 
@@ -63,10 +67,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.autoExtractBarcode = enabled
     }
 
-    fun setPendingSecurity(lock: Boolean) {
-        pendingLock = lock
-        lockEnabled = lock
-    }
+    fun setPendingSecurity(lock: Boolean) = lockManager.setPendingSecurity(lock)
 
     fun startManualCard() {
         detected = null
@@ -75,10 +76,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPendingProfile(name: String, lock: Boolean, avatar: String?) {
         pendingUserName = name
-        pendingLock = lock
         pendingAvatarPath = avatar
         userName = name
-        lockEnabled = lock
+        lockManager.setPendingSecurity(lock)
         userAvatarPath = avatar
     }
 
@@ -104,21 +104,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 
-    var onboarded by mutableStateOf(prefs.onboarded)
     var userName by mutableStateOf(prefs.userName)
     var userAvatarPath by mutableStateOf(prefs.userAvatarPath)
-    var lockEnabled by mutableStateOf(prefs.lockEnabled)
+    var lockEnabled: Boolean
+        get() = lockManager.lockEnabled
+        set(value) { lockManager.lockEnabled = value }
     var illustrations by mutableStateOf(prefs.illustrations)
     var fetchLogos by mutableStateOf(prefs.fetchLogos)
     var lastBackup by mutableStateOf(prefs.lastBackup)
-    var locked by mutableStateOf(prefs.onboarded && prefs.lockEnabled)
+    var locked: Boolean
+        get() = lockManager.locked
+        set(value) { lockManager.locked = value }
     var theme by mutableStateOf(runCatching { AppTheme.valueOf(prefs.theme) }.getOrDefault(AppTheme.SYSTEM))
-    var lockTimeout by mutableStateOf(
-        LockTimeout.values().firstOrNull { it.seconds == prefs.lockTimeoutSeconds } ?: LockTimeout.IMMEDIATELY
-    )
-    var screenSecurity by mutableStateOf(prefs.screenSecurity)
+    var lockTimeout: LockTimeout
+        get() = lockManager.lockTimeout
+        set(value) { lockManager.lockTimeout = value }
+    var screenSecurity: Boolean
+        get() = lockManager.screenSecurity
+        set(value) { lockManager.screenSecurity = value }
     var quickActions by mutableStateOf(prefs.quickActions)
-    private var backgroundTimestamp: Long = -1L
 
     var draft by mutableStateOf<WalletCard?>(null)
     var detected by mutableStateOf<Detected?>(null)
@@ -126,58 +130,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var showPeriodicSupportModal by mutableStateOf(false)
     var showDonationModal by mutableStateOf(false)
 
-    internal var elapsedClock: () -> Long = { SystemClock.elapsedRealtime() }
+    fun external() = lockManager.external()
 
-    /** Set before launching a system picker / share sheet so leaving the app doesn't re-lock it. */
-    private var externalRequestAtMs: Long = -1L
-    private var ignoringExternalCycle = false
+    fun lockNow() = lockManager.lockNow()
 
-    private fun consumeValidExternalSkip(nowMs: Long = elapsedClock()): Boolean {
-        val requestedAt = externalRequestAtMs
-        externalRequestAtMs = -1L
-        return requestedAt >= 0L && (nowMs - requestedAt) in 0L..EXTERNAL_SKIP_TIMEOUT_MS
-    }
-
-    fun external() {
-        externalRequestAtMs = elapsedClock()
-    }
-
-    fun lockNow() {
-        if (consumeValidExternalSkip()) {
-            ignoringExternalCycle = true
-            return
-        }
-        if (lockEnabled && onboarded) locked = true
-    }
-
-    fun onBackground() {
-        val now = elapsedClock()
-        backgroundTimestamp = now
-        if (consumeValidExternalSkip(now)) {
-            ignoringExternalCycle = true
-            return
-        }
-        ignoringExternalCycle = false
-        if (lockTimeout == LockTimeout.IMMEDIATELY) {
-            lockNow()
-        }
-    }
+    fun onBackground() = lockManager.onBackground()
 
     fun onForeground() {
-        val now = elapsedClock()
-        if (ignoringExternalCycle || consumeValidExternalSkip(now)) {
-            ignoringExternalCycle = false
-            backgroundTimestamp = -1L
-            checkPeriodicSupportPrompt()
-            return
-        }
-        if (lockEnabled && onboarded && !locked && backgroundTimestamp >= 0L) {
-            val elapsedSec = (now - backgroundTimestamp) / 1000
-            if (elapsedSec >= lockTimeout.seconds) {
-                locked = true
-            }
-        }
-        backgroundTimestamp = -1L
+        lockManager.onForeground()
         checkPeriodicSupportPrompt()
     }
 
@@ -280,7 +240,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         keepPinnedExpanded = true
         aiModelSkipped = false
         pendingUserName = ""
-        pendingLock = false
         pendingAvatarPath = null
         currentScriptPack = ModelScriptPack.DEVANAGARI_INDIC
         currentOcrEngine = AppOcrEngine.MLKIT
@@ -289,18 +248,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         onboarded = false
         userName = ""
         userAvatarPath = null
-        lockEnabled = false
         illustrations = true
         fetchLogos = true
         lastBackup = 0L
-        locked = false
         theme = AppTheme.SYSTEM
-        lockTimeout = LockTimeout.IMMEDIATELY
-        screenSecurity = false
         quickActions = setOf("pin", "edit", "share", "delete")
-        backgroundTimestamp = -1L
-        externalRequestAtMs = -1L
-        ignoringExternalCycle = false
+        lockManager.reset()
         draft = null
         detected = null
         draftDoc = null
@@ -342,7 +295,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun finishOnboarding(name: String = pendingUserName, lock: Boolean = pendingLock, avatarPath: String? = pendingAvatarPath) {
         val finalName = name.ifBlank { pendingUserName }
         userName = finalName; prefs.userName = finalName
-        lockEnabled = lock; prefs.lockEnabled = lock
+        lockManager.applyOnboardingLock(lock)
         userAvatarPath = avatarPath; prefs.userAvatarPath = avatarPath
         onboarded = true; prefs.onboarded = true
         if (prefs.lastSupportPromptTime == 0L) {
@@ -351,7 +304,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun rename(name: String) { userName = name; prefs.userName = name }
-    fun setLock(v: Boolean) { lockEnabled = v; prefs.lockEnabled = v }
+    fun setLock(v: Boolean) = lockManager.setLock(v)
     fun updateIllustrations(v: Boolean) { illustrations = v; prefs.illustrations = v }
     fun updateFetchLogos(v: Boolean) { fetchLogos = v; prefs.fetchLogos = v }
     fun updateKeepPinnedExpanded(v: Boolean) { keepPinnedExpanded = v; prefs.keepPinnedExpanded = v }
@@ -366,15 +319,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.theme = t.name
     }
 
-    fun updateLockTimeout(t: LockTimeout) {
-        lockTimeout = t
-        prefs.lockTimeoutSeconds = t.seconds
-    }
+    fun updateLockTimeout(t: LockTimeout) = lockManager.updateLockTimeout(t)
 
-    fun updateScreenSecurity(v: Boolean) {
-        screenSecurity = v
-        prefs.screenSecurity = v
-    }
+    fun updateScreenSecurity(v: Boolean) = lockManager.updateScreenSecurity(v)
     fun toggleQuickAction(id: String) {
         val current = quickActions.toMutableSet()
         if (current.contains(id)) {
@@ -750,6 +697,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         /** 75 days in milliseconds (between 2 and 3 months) */
         const val SUPPORT_INTERVAL_MS = 75L * 24 * 60 * 60 * 1000L
-        const val EXTERNAL_SKIP_TIMEOUT_MS = 5_000L
+        const val EXTERNAL_SKIP_TIMEOUT_MS = AppLockManager.EXTERNAL_SKIP_TIMEOUT_MS
     }
 }

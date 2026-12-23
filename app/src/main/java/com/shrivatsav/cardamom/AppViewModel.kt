@@ -1,28 +1,45 @@
 package com.shrivatsav.cardamom
 
 import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
+/**
+ * Thin UI-facing ViewModel facade delegating lock, settings, import,
+ * and repository operations to focused domain managers.
+ */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    private val repo = CardRepository(app)
     private val prefs = Prefs(app)
+    private val repo = CardRepository(app)
+    private val docRepo = DocumentRepository(app)
 
     private val settingsManager = AppSettingsManager(app, prefs, viewModelScope)
     private val lockManager = AppLockManager(PrefsLockSettingsStore(prefs), isOnboarded = { settingsManager.onboarded })
+    private val importManager = DocumentImportManager(
+        app = app,
+        scope = viewModelScope,
+        aiOcrEnabled = { settingsManager.aiOcrEnabled },
+        autoExtractBarcode = { settingsManager.autoExtractBarcode },
+    )
 
     val cards = repo.cards
-    private val docRepo = DocumentRepository(app)
     val documents = docRepo.documents
-    var draftDoc by mutableStateOf<WalletDocument?>(null)
-    private val pendingRemovedDraftDocPaths = mutableSetOf<String>()
+
+    var draftDoc: WalletDocument?
+        get() = importManager.draftDoc
+        set(value) { importManager.draftDoc = value }
+    var draft: WalletCard?
+        get() = importManager.draft
+        set(value) { importManager.draft = value }
+    var detected: Detected?
+        get() = importManager.detected
+        set(value) { importManager.detected = value }
+    var busyText: String?
+        get() = importManager.busyText
+        set(value) { importManager.busyText = value }
 
     var onboarded: Boolean
         get() = settingsManager.onboarded
@@ -39,10 +56,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var keepPinnedExpanded: Boolean
         get() = settingsManager.keepPinnedExpanded
         set(value) { settingsManager.keepPinnedExpanded = value }
-
-    init {
-        settingsManager.initModelStatus()
-    }
 
     val aiModelStatus = settingsManager.aiModelStatus
     val isAiModelReady: Boolean get() = settingsManager.isAiModelReady
@@ -61,8 +74,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var currentScriptPack: ModelScriptPack
         get() = settingsManager.currentScriptPack
         set(value) { settingsManager.currentScriptPack = value }
-
-    fun setScriptPack(pack: ModelScriptPack) = settingsManager.setScriptPack(pack)
     var currentOcrEngine: AppOcrEngine
         get() = settingsManager.currentOcrEngine
         set(value) { settingsManager.currentOcrEngine = value }
@@ -72,32 +83,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var autoExtractBarcode: Boolean
         get() = settingsManager.autoExtractBarcode
         set(value) { settingsManager.autoExtractBarcode = value }
-
-    fun setOcrEngine(engine: AppOcrEngine) = settingsManager.setOcrEngine(engine)
-
-    fun updateAiOcrEnabled(enabled: Boolean) = settingsManager.updateAiOcrEnabled(enabled)
-
-    fun updateAutoExtractBarcode(enabled: Boolean) = settingsManager.updateAutoExtractBarcode(enabled)
-
-    fun setPendingSecurity(lock: Boolean) = lockManager.setPendingSecurity(lock)
-
-    fun startManualCard() {
-        detected = null
-        draft = WalletCard(category = "Loyalty Card")
-    }
-
-    fun setPendingProfile(name: String, lock: Boolean, avatar: String?) {
-        settingsManager.setPendingProfile(name, avatar)
-        lockManager.setPendingSecurity(lock)
-    }
-
-    fun skipAiModel() = settingsManager.skipAiModel()
-
-    fun downloadAiModel(simulatedDelay: Boolean = true) = settingsManager.downloadAiModel(simulatedDelay)
-
-    fun cancelAiModelDownload() = settingsManager.cancelAiModelDownload()
-
-    fun deleteAiModel() = settingsManager.deleteAiModel()
 
     var userName: String
         get() = settingsManager.userName
@@ -133,9 +118,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         get() = settingsManager.quickActions
         set(value) { settingsManager.quickActions = value }
 
-    var draft by mutableStateOf<WalletCard?>(null)
-    var detected by mutableStateOf<Detected?>(null)
-    var busyText by mutableStateOf<String?>(null)
     var showPeriodicSupportModal: Boolean
         get() = settingsManager.showPeriodicSupportModal
         set(value) { settingsManager.showPeriodicSupportModal = value }
@@ -143,81 +125,102 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         get() = settingsManager.showDonationModal
         set(value) { settingsManager.showDonationModal = value }
 
-    fun external() = lockManager.external()
-
-    fun lockNow() = lockManager.lockNow()
-
-    fun onBackground() = lockManager.onBackground()
-
-    fun onForeground() {
-        lockManager.onForeground()
-        checkPeriodicSupportPrompt()
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-    }
-    fun checkPeriodicSupportPrompt() = settingsManager.checkPeriodicSupportPrompt(locked)
-
-    fun dismissPeriodicSupportModal() = settingsManager.dismissPeriodicSupportModal()
-
-    fun openDonationFromSupportModal() = settingsManager.openDonationFromSupportModal()
-
-
-    fun card(id: String): WalletCard? = cards.value.firstOrNull { it.id == id }
-    fun save(c: WalletCard) = repo.upsert(c)
-    fun delete(id: String) {
-        if (pinnedCardId == id) {
-            settingsManager.updatePinnedCardId(null)
-        }
-        pendingDeletedCard = repo.delete(id)
-    }
-
     // Undo-delete: files were moved to trash/, not destroyed.
     var pendingDeletedCard: WalletCard? = null
         private set
     var pendingDeletedDoc: WalletDocument? = null
         private set
 
+    init {
+        settingsManager.initModelStatus()
+    }
+
+    // --- Settings & AI model ---
+    fun setScriptPack(pack: ModelScriptPack) = settingsManager.setScriptPack(pack)
+    fun setOcrEngine(engine: AppOcrEngine) = settingsManager.setOcrEngine(engine)
+    fun updateAiOcrEnabled(enabled: Boolean) = settingsManager.updateAiOcrEnabled(enabled)
+    fun updateAutoExtractBarcode(enabled: Boolean) = settingsManager.updateAutoExtractBarcode(enabled)
+    fun skipAiModel() = settingsManager.skipAiModel()
+    fun downloadAiModel(simulatedDelay: Boolean = true) = settingsManager.downloadAiModel(simulatedDelay)
+    fun cancelAiModelDownload() = settingsManager.cancelAiModelDownload()
+    fun deleteAiModel() = settingsManager.deleteAiModel()
+    fun rename(name: String) = settingsManager.rename(name)
+    fun updateIllustrations(v: Boolean) = settingsManager.updateIllustrations(v)
+    fun updateFetchLogos(v: Boolean) = settingsManager.updateFetchLogos(v)
+    fun updateKeepPinnedExpanded(v: Boolean) = settingsManager.updateKeepPinnedExpanded(v)
+    fun markBackup() = settingsManager.markBackup()
+    fun setAvatar(path: String?) = settingsManager.setAvatar(path)
+    fun updateTheme(t: AppTheme) = settingsManager.updateTheme(t)
+    fun toggleQuickAction(id: String) = settingsManager.toggleQuickAction(id)
+
+    fun setPendingProfile(name: String, lock: Boolean, avatar: String?) {
+        settingsManager.setPendingProfile(name, avatar)
+        lockManager.setPendingSecurity(lock)
+    }
+
+    fun finishOnboarding(name: String = pendingUserName, lock: Boolean = pendingLock, avatarPath: String? = pendingAvatarPath) {
+        settingsManager.finishOnboarding(name, avatarPath)
+        lockManager.applyOnboardingLock(lock)
+    }
+
+    // --- Lock lifecycle ---
+    fun setPendingSecurity(lock: Boolean) = lockManager.setPendingSecurity(lock)
+    fun setLock(v: Boolean) = lockManager.setLock(v)
+    fun updateLockTimeout(t: LockTimeout) = lockManager.updateLockTimeout(t)
+    fun updateScreenSecurity(v: Boolean) = lockManager.updateScreenSecurity(v)
+    fun external() = lockManager.external()
+    fun lockNow() = lockManager.lockNow()
+    fun onBackground() = lockManager.onBackground()
+    fun onForeground() {
+        lockManager.onForeground()
+        checkPeriodicSupportPrompt()
+    }
+
+    // --- Support prompts ---
+    fun checkPeriodicSupportPrompt() = settingsManager.checkPeriodicSupportPrompt(locked)
+    fun dismissPeriodicSupportModal() = settingsManager.dismissPeriodicSupportModal()
+    fun openDonationFromSupportModal() = settingsManager.openDonationFromSupportModal()
+
+    // --- Cards & documents ---
+    fun card(id: String): WalletCard? = cards.value.firstOrNull { it.id == id }
+    fun save(c: WalletCard) = repo.upsert(c)
+    fun delete(id: String) {
+        if (pinnedCardId == id) settingsManager.updatePinnedCardId(null)
+        pendingDeletedCard = repo.delete(id)
+    }
     fun undoDeleteCard() {
         pendingDeletedCard?.let { repo.restore(it) }
         pendingDeletedCard = null
     }
+    fun togglePinCard(id: String) {
+        val newPinned = if (pinnedCardId == id) null else id
+        settingsManager.updatePinnedCardId(newPinned)
+        repo.saveAll(cards.value.map { it.copy(isPinned = (it.id == newPinned)) })
+    }
 
+    fun doc(id: String): WalletDocument? = documents.value.firstOrNull { it.id == id }
+    fun saveDoc(d: WalletDocument) {
+        docRepo.upsert(d)
+        importManager.consumeRemovedPagesOnSave(d)
+    }
+    fun deleteDoc(id: String) {
+        if (pinnedDocId == id) settingsManager.updatePinnedDocId(null)
+        pendingDeletedDoc = docRepo.delete(id)
+    }
     fun undoDeleteDoc() {
         pendingDeletedDoc?.let { docRepo.restore(it) }
         pendingDeletedDoc = null
     }
-
-    fun togglePinCard(id: String) {
-        val newPinned = if (pinnedCardId == id) null else id
-        settingsManager.updatePinnedCardId(newPinned)
-        val updated = cards.value.map { it.copy(isPinned = (it.id == newPinned)) }
-        repo.saveAll(updated)
-    }
-    fun doc(id: String): WalletDocument? = documents.value.firstOrNull { it.id == id }
-    fun saveDoc(d: WalletDocument) {
-        docRepo.upsert(d)
-        val toDelete = pendingRemovedDraftDocPaths.filter { it !in d.pagePaths && it != d.uriPath }
-        pendingRemovedDraftDocPaths.clear()
-        if (toDelete.isNotEmpty()) {
-            viewModelScope.launch(Dispatchers.IO) {
-                toDelete.forEach { runCatching { java.io.File(it).delete() } }
-            }
-        }
-    }
-    fun deleteDoc(id: String) {
-        if (pinnedDocId == id) {
-            settingsManager.updatePinnedDocId(null)
-        }
-        pendingDeletedDoc = docRepo.delete(id)
+    fun togglePinDoc(id: String) {
+        val newPinned = if (pinnedDocId == id) null else id
+        settingsManager.updatePinnedDocId(newPinned)
+        docRepo.saveAll(documents.value.map { it.copy(isPinned = (it.id == newPinned)) })
     }
 
     /**
      * Wipe all vault data: clears card/document records AND deletes every
      * stored file (photos, doc pages, originals, logos, avatars, models),
-     * then resets local prefs. This is the in-app data-deletion path —
-     * uninstall alone should not be the only way to erase your data.
+     * then resets local prefs so the app behaves like a fresh install without restart.
      */
     fun wipeAllData() {
         val app = getApplication<Application>()
@@ -225,14 +228,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         repo.clearMemory()
         docRepo.clearMemory()
 
-        // Reset all in-memory state immediately so the app behaves like a fresh install without restart.
         settingsManager.reset()
         lockManager.reset()
-        draft = null
-        detected = null
-        draftDoc = null
-        pendingRemovedDraftDocPaths.clear()
-        busyText = null
+        importManager.reset()
         pendingDeletedCard = null
         pendingDeletedDoc = null
 
@@ -244,44 +242,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             runCatching {
                 prefs.clearAll()
-                app.getSharedPreferences("cardamom", android.content.Context.MODE_PRIVATE)
-                    .edit().clear().commit()
-                app.getSharedPreferences("cardamom_secure", android.content.Context.MODE_PRIVATE)
-                    .edit().clear().commit()
-                app.getSharedPreferences("cardamom_widgets", android.content.Context.MODE_PRIVATE)
-                    .edit().clear().commit()
+                app.getSharedPreferences("cardamom", Context.MODE_PRIVATE).edit().clear().commit()
+                app.getSharedPreferences("cardamom_secure", Context.MODE_PRIVATE).edit().clear().commit()
+                app.getSharedPreferences("cardamom_widgets", Context.MODE_PRIVATE).edit().clear().commit()
             }
             runCatching { CardWidgetProvider.notifyUpdateAll(app) }
             AiModelManager.initStatus(app)
         }
     }
-
-    fun togglePinDoc(id: String) {
-        val newPinned = if (pinnedDocId == id) null else id
-        settingsManager.updatePinnedDocId(newPinned)
-        val updated = documents.value.map { it.copy(isPinned = (it.id == newPinned)) }
-        docRepo.saveAll(updated)
-    }
-
-    fun finishOnboarding(name: String = pendingUserName, lock: Boolean = pendingLock, avatarPath: String? = pendingAvatarPath) {
-        settingsManager.finishOnboarding(name, avatarPath)
-        lockManager.applyOnboardingLock(lock)
-    }
-
-    fun rename(name: String) = settingsManager.rename(name)
-    fun setLock(v: Boolean) = lockManager.setLock(v)
-    fun updateIllustrations(v: Boolean) = settingsManager.updateIllustrations(v)
-    fun updateFetchLogos(v: Boolean) = settingsManager.updateFetchLogos(v)
-    fun updateKeepPinnedExpanded(v: Boolean) = settingsManager.updateKeepPinnedExpanded(v)
-    fun markBackup() = settingsManager.markBackup()
-    fun setAvatar(path: String?) = settingsManager.setAvatar(path)
-
-    fun updateTheme(t: AppTheme) = settingsManager.updateTheme(t)
-
-    fun updateLockTimeout(t: LockTimeout) = lockManager.updateLockTimeout(t)
-
-    fun updateScreenSecurity(v: Boolean) = lockManager.updateScreenSecurity(v)
-    fun toggleQuickAction(id: String) = settingsManager.toggleQuickAction(id)
 
     fun importCards(list: List<WalletCard>): Int {
         val existing = cards.value
@@ -300,9 +268,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 card
             }
         }
-        if (newPinnedId != pinnedCardId) {
-            settingsManager.updatePinnedCardId(newPinnedId)
-        }
+        if (newPinnedId != pinnedCardId) settingsManager.updatePinnedCardId(newPinnedId)
         repo.saveAll(normalizedFresh.reversed() + existing)
         return fresh.size
     }
@@ -325,322 +291,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 doc
             }
         }
-        if (newPinnedId != pinnedDocId) {
-            settingsManager.updatePinnedDocId(newPinnedId)
-        }
+        if (newPinnedId != pinnedDocId) settingsManager.updatePinnedDocId(newPinnedId)
         docRepo.saveAll(normalizedFresh.reversed() + existing)
         return fresh.size
     }
 
-    fun importDocumentFromUri(uri: Uri, onDone: () -> Unit) {
-        viewModelScope.launch {
-            busyText = "Importing document..."
-            try {
-                val ctx = getApplication<Application>()
-                val processed = withContext(Dispatchers.IO) {
-                    DocumentEngine.importDocument(ctx, uri)
-                }
-                if (processed != null) {
-                    val doc = processed.toWalletDocument()
-                    pendingRemovedDraftDocPaths.clear()
-                    if (aiOcrEnabled && processed.bitmaps.isNotEmpty()) {
-                        val aiResult = withContext(Dispatchers.Default) {
-                            AiVisionEngine.processBitmaps(ctx, processed.bitmaps)
-                        }
-                        if (aiResult is AiVisionResult.Success && aiResult.issuer.isNotBlank()) {
-                            draftDoc = doc.copy(issuer = aiResult.issuer)
-                        } else {
-                            draftDoc = doc
-                        }
-                    } else {
-                        draftDoc = doc
-                    }
-                    onDone()
-                } else {
-                    android.widget.Toast.makeText(ctx, "Could not read this document", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(getApplication<Application>(), "Couldn't read document: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
-            } finally {
-                busyText = null
-            }
-        }
-    }
-
-    fun importUri(uri: Uri, isDocument: Boolean = false, onDone: () -> Unit) {
-        if (isDocument) {
-            importDocumentFromUri(uri, onDone)
-            return
-        }
-        viewModelScope.launch {
-            busyText = if (aiOcrEnabled) "Reading file on your phone" else "Extracting code on your phone"
-            try {
-                val d = withContext(Dispatchers.Default) {
-                    Importer.analyze(
-                        getApplication<Application>(),
-                        uri,
-                        enableAiOcr = aiOcrEnabled,
-                        enableBarcodeExtraction = autoExtractBarcode,
-                    )
-                }
-                detected = d
-                draft = d.card.copy(isDocument = false)
-                onDone()
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(getApplication<Application>(), "Couldn't read that file: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
-            } finally {
-                busyText = null
-            }
-        }
-    }
-
-    fun importTwoWay(front: android.graphics.Bitmap, back: android.graphics.Bitmap?, isDocument: Boolean = false, onDone: () -> Unit) {
-        viewModelScope.launch {
-            busyText = when {
-                isDocument && aiOcrEnabled -> "Analyzing document with on-app ML"
-                !isDocument && aiOcrEnabled -> "Analyzing card with on-app ML"
-                autoExtractBarcode && !isDocument -> "Extracting barcode & saving card"
-                else -> "Preparing card"
-            }
-            try {
-                val d = withContext(Dispatchers.Default) {
-                    Importer.analyzeTwoWay(
-                        getApplication<Application>(),
-                        front,
-                        back,
-                        enableAiOcr = aiOcrEnabled,
-                        enableBarcodeExtraction = autoExtractBarcode,
-                    )
-                }
-                detected = d
-                draft = d.card.copy(isDocument = isDocument)
-                if (isDocument) {
-                    pendingRemovedDraftDocPaths.clear()
-                    draftDoc = WalletDocument(
-                        id = d.card.id,
-                        title = "",
-                        docType = "Document",
-                        issuer = d.card.issuer,
-                        uriPath = d.card.frontImagePath ?: "",
-                        mimeType = "image/jpeg",
-                        pageCount = 1,
-                        pagePaths = listOfNotNull(d.card.frontImagePath),
-                        fields = d.card.fields,
-                    )
-                }
-                onDone()
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(getApplication<Application>(), "Failed to read: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
-            } finally {
-                busyText = null
-            }
-        }
-    }
-    fun importDocumentPages(bitmaps: List<android.graphics.Bitmap>, onDone: () -> Unit) {
-        viewModelScope.launch {
-            busyText = "Processing ${bitmaps.size} document page(s)"
-            try {
-                val ctx = getApplication<Application>()
-                val id = java.util.UUID.randomUUID().toString()
-                val docDir = Files.dir(ctx, "documents")
-                val pagePaths = mutableListOf<String>()
-                val totalSize = withContext(Dispatchers.IO) {
-                    bitmaps.forEachIndexed { i, bmp ->
-                        val pageFile = java.io.File(docDir, "doc_${id}_page_$i.jpg")
-                        VaultCrypto.compressEncryptedBitmap(pageFile, bmp, android.graphics.Bitmap.CompressFormat.JPEG, 90)
-                        pagePaths.add(pageFile.absolutePath)
-                    }
-                    pagePaths.sumOf { java.io.File(it).length() }
-                }
-
-                val issuer = if (aiOcrEnabled) {
-                    val aiResult = withContext(Dispatchers.Default) {
-                        AiVisionEngine.processBitmaps(ctx, bitmaps)
-                    }
-                    if (aiResult is AiVisionResult.Success) aiResult.issuer else ""
-                } else ""
-
-                pendingRemovedDraftDocPaths.clear()
-                draftDoc = WalletDocument(
-                    id = id,
-                    title = "",
-                    docType = "Document",
-                    issuer = issuer,
-                    uriPath = pagePaths.firstOrNull() ?: "",
-                    mimeType = "image/jpeg",
-                    pageCount = pagePaths.size.coerceAtLeast(1),
-                    pagePaths = pagePaths,
-                    fileSize = totalSize,
-                    fields = emptyList(),
-                )
-                onDone()
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(getApplication<Application>(), "Failed to process pages: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
-            } finally {
-                busyText = null
-            }
-        }
-    }
-
-    fun importDocumentUris(uris: List<Uri>, onDone: () -> Unit) {
-        viewModelScope.launch {
-            busyText = "Importing ${uris.size} document photo(s)"
-            try {
-                val ctx = getApplication<Application>()
-                val id = java.util.UUID.randomUUID().toString()
-                val docDir = Files.dir(ctx, "documents")
-                val pagePaths = mutableListOf<String>()
-                val bitmaps = mutableListOf<android.graphics.Bitmap>()
-                val totalSize = withContext(Dispatchers.IO) {
-                    uris.forEachIndexed { index, uri ->
-                        val dest = java.io.File(docDir, "doc_${id}_page_$index.jpg")
-                        try {
-                            val buf = java.io.ByteArrayOutputStream()
-                            val stream = ctx.contentResolver.openInputStream(uri)
-                                ?: throw java.io.IOException("Could not open selected photo")
-                            stream.use { input -> Files.copyBounded(input, buf) }
-                            val plainBytes = buf.toByteArray()
-                            if (plainBytes.isEmpty()) throw java.io.IOException("Selected photo is empty")
-                            VaultCrypto.writeEncryptedBytes(dest, plainBytes)
-                            pagePaths.add(dest.absolutePath)
-                            VaultCrypto.decodeBitmapFile(dest)?.let { bitmaps.add(it) }
-                        } catch (e: Exception) {
-                            dest.delete()
-                            pagePaths.forEach { runCatching { java.io.File(it).delete() } }
-                            throw e
-                        }
-                    }
-                    pagePaths.sumOf { java.io.File(it).length() }
-                }
-
-                val issuer = if (aiOcrEnabled) {
-                    val aiResult = withContext(Dispatchers.Default) {
-                        AiVisionEngine.processBitmaps(ctx, bitmaps)
-                    }
-                    if (aiResult is AiVisionResult.Success) aiResult.issuer else ""
-                } else ""
-
-                pendingRemovedDraftDocPaths.clear()
-                draftDoc = WalletDocument(
-                    id = id,
-                    title = "",
-                    docType = "Document",
-                    issuer = issuer,
-                    uriPath = pagePaths.firstOrNull() ?: "",
-                    mimeType = "image/jpeg",
-                    pageCount = pagePaths.size.coerceAtLeast(1),
-                    pagePaths = pagePaths,
-                    fileSize = totalSize,
-                    fields = emptyList(),
-                )
-                onDone()
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(getApplication<Application>(), "Failed to import photos: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
-            } finally {
-                busyText = null
-            }
-        }
-    }
-
-    fun addPagesToDraftDoc(newUris: List<Uri>) {
-        if (newUris.isEmpty()) return
-        val initialDoc = draftDoc ?: return
-        val docId = initialDoc.id
-        viewModelScope.launch {
-            busyText = "Adding pages..."
-            try {
-                val ctx = getApplication<Application>()
-                val docDir = Files.dir(ctx, "documents")
-                val newPaths = withContext(Dispatchers.IO) {
-                    val created = mutableListOf<String>()
-                    try {
-                        newUris.forEach { uri ->
-                            val stream = DocumentEngine.openUriStream(ctx, uri)
-                                ?: throw java.io.IOException("Could not open selected page")
-                            val temp = java.io.File(docDir, "temp_add_${java.util.UUID.randomUUID()}")
-                            val pages = try {
-                                stream.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
-                                DocumentEngine.renderFilePages(temp)
-                            } finally {
-                                runCatching { temp.delete() }
-                            }
-                            try {
-                                for (bmp in pages) {
-                                    val dest = java.io.File(docDir, "doc_${docId}_page_${java.util.UUID.randomUUID()}.jpg")
-                                    VaultCrypto.compressEncryptedBitmap(dest, bmp, android.graphics.Bitmap.CompressFormat.JPEG, 90)
-                                    created.add(dest.absolutePath)
-                                }
-                            } finally {
-                                pages.forEach { runCatching { it.recycle() } }
-                            }
-                        }
-                        created
-                    } catch (e: Exception) {
-                        created.forEach { runCatching { java.io.File(it).delete() } }
-                        throw e
-                    }
-                }
-                if (newPaths.isNotEmpty()) {
-                    val latest = draftDoc
-                    if (latest == null || latest.id != docId) {
-                        withContext(Dispatchers.IO) {
-                            newPaths.forEach { runCatching { java.io.File(it).delete() } }
-                        }
-                        return@launch
-                    }
-                    val mergedPaths = latest.pagePaths + newPaths
-                    val totalSize = withContext(Dispatchers.IO) {
-                        mergedPaths.sumOf { java.io.File(it).length() }
-                    }
-                    val latestAfterSize = draftDoc
-                    if (latestAfterSize == null || latestAfterSize.id != docId) {
-                        withContext(Dispatchers.IO) {
-                            newPaths.forEach { runCatching { java.io.File(it).delete() } }
-                        }
-                        return@launch
-                    }
-                    val finalPaths = latestAfterSize.pagePaths + newPaths
-                    draftDoc = latestAfterSize.copy(
-                        uriPath = latestAfterSize.uriPath.ifBlank { finalPaths.firstOrNull() ?: "" },
-                        pagePaths = finalPaths,
-                        pageCount = finalPaths.size.coerceAtLeast(1),
-                        fileSize = totalSize,
-                    )
-                }
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(
-                    getApplication<Application>(),
-                    "Failed to add pages: ${e.message ?: "Unknown error"}",
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
-            } finally {
-                busyText = null
-            }
-        }
-    }
-
-    fun removePageFromDraftDoc(index: Int) {
-        val cur = draftDoc ?: return
-        if (index !in cur.pagePaths.indices) return
-        val pathToRemove = cur.pagePaths[index]
-        pendingRemovedDraftDocPaths.add(pathToRemove)
-        val updatedPaths = cur.pagePaths.toMutableList().apply { removeAt(index) }
-        val primaryPath = updatedPaths.firstOrNull() ?: ""
-        draftDoc = cur.copy(
-            uriPath = primaryPath,
-            pagePaths = updatedPaths,
-            pageCount = updatedPaths.size.coerceAtLeast(1),
-        )
-        viewModelScope.launch {
-            val totalSize = withContext(Dispatchers.IO) {
-                updatedPaths.sumOf { java.io.File(it).length() }
-            }
-            val latest = draftDoc
-            if (latest != null && latest.id == cur.id && latest.pagePaths == updatedPaths) {
-                draftDoc = latest.copy(fileSize = totalSize)
-            }
-        }
-    }
+    // --- Imports & drafts ---
+    fun startManualCard() = importManager.startManualCard()
+    fun importDocumentFromUri(uri: Uri, onDone: () -> Unit) = importManager.importDocumentFromUri(uri, onDone)
+    fun importUri(uri: Uri, isDocument: Boolean = false, onDone: () -> Unit) = importManager.importUri(uri, isDocument, onDone)
+    fun importTwoWay(front: Bitmap, back: Bitmap?, isDocument: Boolean = false, onDone: () -> Unit) = importManager.importTwoWay(front, back, isDocument, onDone)
+    fun importDocumentPages(bitmaps: List<Bitmap>, onDone: () -> Unit) = importManager.importDocumentPages(bitmaps, onDone)
+    fun importDocumentUris(uris: List<Uri>, onDone: () -> Unit) = importManager.importDocumentUris(uris, onDone)
+    fun addPagesToDraftDoc(newUris: List<Uri>) = importManager.addPagesToDraftDoc(newUris)
+    fun removePageFromDraftDoc(index: Int) = importManager.removePageFromDraftDoc(index)
 
     companion object {
         /** 75 days in milliseconds (between 2 and 3 months) */

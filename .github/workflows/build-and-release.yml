@@ -104,3 +104,20 @@ jobs:
             dist/Release/v${{ steps.staging.outputs.version }}/update.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Ensure AAB Attached to GitHub Release
+        if: ${{ env.PUBLISH_GH == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', steps.staging.outputs.version) }}"
+          AAB="dist/Release/v${{ steps.staging.outputs.version }}/Cardamom-v${{ steps.staging.outputs.version }}-release.aab"
+          if [ -f "$AAB" ]; then
+            gh release upload "$TAG" "$AAB" --clobber
+          fi
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cardamom-v${{ steps.staging.outputs.version }}-release
+          path: dist/Release/v${{ steps.staging.outputs.version }}/*

@@ -163,12 +163,14 @@ android {
     }
   }
 
+  val releaseStoreFilePath = System.getenv("KEYSTORE_FILE")
+    ?: System.getenv("STORE_FILE")
+    ?: "cardamom-release.jks"
+  val releaseStoreFile = project.file(releaseStoreFilePath)
+
   signingConfigs {
     create("release") {
-      val storeFilePath = System.getenv("KEYSTORE_FILE")
-        ?: System.getenv("STORE_FILE")
-        ?: "cardamom-release.jks"
-      storeFile = project.file(storeFilePath)
+      storeFile = releaseStoreFile
       storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
       keyAlias = System.getenv("KEY_ALIAS") ?: "cardamom"
       keyPassword = System.getenv("KEY_PASSWORD") ?: ""
@@ -182,7 +184,9 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
+      if (releaseStoreFile.exists()) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
   }
   compileOptions {

@@ -546,14 +546,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) {
                     uris.forEachIndexed { index, uri ->
                         val dest = java.io.File(docDir, "doc_${id}_page_$index.jpg")
-                        ctx.contentResolver.openInputStream(uri)?.use { input ->
-                            dest.outputStream().use { output -> input.copyTo(output) }
-                        }
-                        // Encrypt the stored page copy at rest (readers decrypt on load)
-                        try { VaultCrypto.writeEncryptedBytes(dest, dest.readBytes()) } catch (_: Exception) {}
-                        if (dest.exists() && dest.length() > 0) {
+                        try {
+                            val buf = java.io.ByteArrayOutputStream()
+                            val stream = ctx.contentResolver.openInputStream(uri)
+                                ?: throw java.io.IOException("Could not open selected photo")
+                            stream.use { input -> Files.copyBounded(input, buf) }
+                            val plainBytes = buf.toByteArray()
+                            if (plainBytes.isEmpty()) throw java.io.IOException("Selected photo is empty")
+                            VaultCrypto.writeEncryptedBytes(dest, plainBytes)
                             pagePaths.add(dest.absolutePath)
                             VaultCrypto.decodeBitmapFile(dest)?.let { bitmaps.add(it) }
+                        } catch (e: Exception) {
+                            dest.delete()
+                            pagePaths.forEach { runCatching { java.io.File(it).delete() } }
+                            throw e
                         }
                     }
                 }

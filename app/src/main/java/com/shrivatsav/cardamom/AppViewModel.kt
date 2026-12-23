@@ -122,21 +122,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Set before launching a system picker / share sheet so leaving the app doesn't re-lock it. */
     private var skipNextLock = false
+    private var ignoringExternalCycle = false
     fun external() { skipNextLock = true }
     fun lockNow() {
-        if (skipNextLock) { skipNextLock = false; return }
+        if (skipNextLock) {
+            skipNextLock = false
+            ignoringExternalCycle = true
+            return
+        }
         if (lockEnabled && onboarded) locked = true
     }
 
     fun onBackground() {
         backgroundTimestamp = System.currentTimeMillis()
+        if (skipNextLock) {
+            skipNextLock = false
+            ignoringExternalCycle = true
+            return
+        }
         if (lockTimeout == LockTimeout.IMMEDIATELY) {
             lockNow()
         }
     }
 
     fun onForeground() {
-        if (skipNextLock) { skipNextLock = false; return }
+        if (ignoringExternalCycle || skipNextLock) {
+            ignoringExternalCycle = false
+            skipNextLock = false
+            backgroundTimestamp = 0L
+            checkPeriodicSupportPrompt()
+            return
+        }
         if (lockEnabled && onboarded && !locked && backgroundTimestamp > 0L) {
             val elapsedSec = (System.currentTimeMillis() - backgroundTimestamp) / 1000
             if (elapsedSec >= lockTimeout.seconds) {
